@@ -1,0 +1,132 @@
+body {
+  margin: 0;
+  background: #f6f9fa;
+  color: #142e39;
+  font: 1rem/1.55 "Segoe UI", system-ui, sans-serif;
+}
+
+.demo {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: clamp(1rem, 6vw, 4rem) 1.25rem;
+}
+
+.demo header, .demo footer {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .25rem 1.25rem;
+  color: #465e68;
+  font-size: .9rem;
+}
+
+.demo header strong {
+  font-size: 1.5rem;
+  color: #08645a;
+  letter-spacing: -.045em;
+}
+
+.demo section {
+  margin: 1.5rem 0;
+  border: 1px solid #ccd8de;
+  border-top: 4px solid #08645a;
+  background: white;
+  border-radius: .5rem;
+  padding: clamp(1.125rem, 5vw, 2.5rem);
+}
+
+.demo h1 {
+  margin: 0;
+  font-size: clamp(1.8rem, 6vw, 2.5rem);
+  letter-spacing: -.04em;
+  line-height: 1.15;
+}
+
+.demo h2 {
+  margin: 1.5rem 0 0;
+  font-size: 1.25rem;
+}
+
+.demo p {
+  color: #465e68;
+  margin: .6rem 0 1.25rem;
+}
+
+.demo .routes {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  flex-wrap: wrap;
+  border-block: 1px solid #ccd8de;
+  padding: 1rem 0;
+}
+
+.demo ul {
+  padding: 0 0 0 1rem;
+  margin: 0;
+  list-style: none;
+}
+
+.demo li {
+  position: relative;
+  padding-left: 1.5rem;
+  line-height: 2;
+}
+
+.demo li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 1rem;
+  height: 50%;
+  border-left: 2px solid #08645a;
+}
+
+.demo li:first-child::before {
+  bottom: 0;
+  border-top: 2px solid #08645a;
+  border-top-left-radius: 6px;
+}
+
+.demo li:last-child::before {
+  top: 0;
+  border-bottom: 2px solid #08645a;
+  border-bottom-left-radius: 6px;
+}
+
+.demo button, .demo input {
+  font: inherit;
+  padding: .6rem 1rem;
+  border: 1px solid #ccd8de;
+  border-radius: .375rem;
+  color: inherit;
+  background: white;
+}
+
+.demo button {
+  cursor: pointer;
+  font-weight: 600;
+  margin: 0 .5rem .5rem 0;
+}
+
+.demo button:first-of-type {
+  background: #08645a;
+  color: white;
+  border-color: #08645a;
+}
+
+.demo button:hover { filter: brightness(.92); }
+.demo button:disabled { opacity: .65; cursor: wait; }
+.demo a { color: #08645a; }
+.demo :focus-visible { outline: 3px solid #1977bf; outline-offset: 3px; }
+
+.demo input {
+  display: block;
+  box-sizing: border-box;
+  margin-bottom: .75rem;
+  width: 100%;
+  font: .9rem/1.5 Consolas, monospace;
+}
+
+.demo [role="status"] { margin: .5rem 0 0; }
+.demo [role="status"]:empty { margin: 0; }

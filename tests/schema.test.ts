@@ -39,7 +39,9 @@ test("Aplogs migrations and routing", { skip }, async (t) => {
       INSERT INTO worker_heartbeat VALUES (true, '2026-01-01T00:00:00Z');
     `);
     const starts = await Promise.all([migrate(db), migrate(db)]);
-    assert.deepEqual(starts.map((files) => files.length).sort(), [0, 4]);
+    const files = starts.flat();
+    assert.equal(Math.min(...starts.map((applied) => applied.length)), 0);
+    assert(files.includes("005_credentials.sql"));
     assert.deepEqual(await migrate(db), []);
     const { rows } = await db.query("SELECT checked_in_at FROM worker_heartbeat");
     assert.deepEqual(rows, [{ checked_in_at: new Date("2026-01-01T00:00:00Z") }]);

@@ -1,0 +1,159 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+interface Demo {
+  expiresAt: string;
+  source: { id: string; name: string; hasKey: boolean };
+  receivers: string[];
+}
+
+const demoPost = { method: "POST", headers: { "X-Aplogs-Demo": "1" } };
+
+export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
+  const [demo, setDemo] = useState<Demo | null>(null);
+  const [busy, setBusy] = useState(hasCookie);
+  const [key, setKey] = useState("");
+  const [message, setMessage] = useState("");
+  const [confirming, setConfirming] = useState(false);
+
+  useEffect(() => {
+    if (!hasCookie) return;
+    const controller = new AbortController();
+    async function restore() {
+      const response = await fetch("/api/demo/session", { signal: controller.signal });
+      if (response.status === 401) return;
+      if (!response.ok) throw new Error();
+      setDemo(await response.json());
+    }
+    restore().catch(() => {
+      if (!controller.signal.aborted) setMessage("Could not load your demo. Try again.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setBusy(false);
+    });
+    return () => controller.abort();
+  }, [hasCookie]);
+
+  async function start() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch("/api/demo/session", demoPost);
+      if (!response.ok) throw new Error();
+      setDemo(await response.json());
+    } catch {
+      setMessage("Could not open your demo. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function reset() {
+    setKey("");
+    setConfirming(false);
+    setDemo(null);
+    setMessage("Your demo has expired. Start a new session to continue.");
+  }
+
+  async function issueKey() {
+    if (!demo) return;
+    setBusy(true);
+    setMessage("");
+    setConfirming(false);
+    setKey("");
+    try {
+      const response = await fetch(`/api/demo/sources/${demo.source.id}/key`, demoPost);
+      if (response.status === 401 || response.status === 404) return reset();
+      if (!response.ok) throw new Error();
+      setKey((await response.json()).key);
+      setDemo({ ...demo, source: { ...demo.source, hasKey: true } });
+    } catch {
+      setMessage("Could not retrieve a key. Reload the page to check its status.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function checkKey() {
+    if (!demo) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch(`/api/ingress/${demo.source.id}`, {
+        headers: { Authorization: `Bearer ${key}` },
+      });
+      if (response.status === 401) {
+        setKey("");
+        setMessage("This key is no longer valid. Reload to check the session.");
+        return;
+      }
+      if (!response.ok) throw new Error();
+      setMessage(`Key verified for ${demo.source.name}.`);
+    } catch {
+      setMessage("Could not reach the source. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyKey() {
+    try {
+      await navigator.clipboard.writeText(key);
+      setMessage("Key copied.");
+    } catch {
+      setMessage("Select the key and copy it manually.");
+    }
+  }
+
+  return (
+    <section aria-busy={busy}>
+      {demo ? (
+        <>
+          <h1>{demo.source.name}</h1>
+          <p>This private demo expires on {new Date(demo.expiresAt).toLocaleString()}.</p>
+          <div className="routes">
+            <strong>Subscribed receivers</strong>
+            <ul>
+              {demo.receivers.map((receiver) => (
+                <li key={receiver}>{receiver === "fulfillment" ? "Fulfillment" : "Audit Log"}</li>
+              ))}
+            </ul>
+          </div>
+          <h2>Source key</h2>
+          {confirming ? (
+            <>
+              <p>Replacing this key immediately disconnects senders using the current key.</p>
+              <button type="button" onClick={issueKey} disabled={busy}>Confirm replacement</button>
+              <button type="button" onClick={() => setConfirming(false)}>Cancel</button>
+            </>
+          ) : key ? (
+            <>
+              <p>Copy the key before leaving. You can replace it later.</p>
+              <input aria-label="Source key" readOnly value={key} onFocus={(e) => e.target.select()} />
+              <button type="button" onClick={copyKey}>Copy key</button>
+              <button type="button" onClick={checkKey} disabled={busy}>Check access</button>
+              <button type="button" onClick={() => { setKey(""); setMessage(""); }}>Dismiss key</button>
+            </>
+          ) : demo.source.hasKey ? (
+            <>
+              <p>A key is active. For security, it can only be viewed when you create it.</p>
+              <button type="button" onClick={() => setConfirming(true)}>Replace key</button>
+            </>
+          ) : (
+            <>
+              <p>Use a key to authenticate requests from {demo.source.name}.</p>
+              <button type="button" onClick={issueKey} disabled={busy}>Create source key</button>
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <h1>Private demo session</h1>
+          <p>Get a webhook source and two receivers for 24 hours. Tabs in this browser profile share the same demo.</p>
+          <button type="button" onClick={start} disabled={busy}>{busy ? "Opening demo…" : "Open demo"}</button>
+        </>
+      )}
+      <p role="status">{message}</p>
+    </section>
+  );
+}
