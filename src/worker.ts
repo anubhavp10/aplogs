@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { database } from "./database.ts";
+import { migrate } from "./db/migrate.ts";
 import { heartbeatMs } from "./heartbeat.ts";
 
 const shutdown = new AbortController();
@@ -13,12 +14,7 @@ try {
   while (!shutdown.signal.aborted) {
     try {
       if (!initialized) {
-        await db.query(`
-          CREATE TABLE IF NOT EXISTS worker_heartbeat (
-            singleton boolean PRIMARY KEY CHECK (singleton),
-            checked_in_at timestamptz NOT NULL
-          )
-        `);
+        await migrate(db);
         initialized = true;
       }
       const { rows } = await db.query(`
@@ -28,9 +24,11 @@ try {
         RETURNING checked_in_at
       `);
       console.log(JSON.stringify({ service: "aplogs-worker", heartbeat: rows[0].checked_in_at }));
-    } catch {
+    } catch (error) {
+      const action = initialized ? "save the worker heartbeat" : "initialize the database";
+      const code = error instanceof Error && "code" in error ? error.code : "unknown";
+      console.error(`Could not ${action} (${code}). Retrying on the next interval.`);
       initialized = false;
-      console.error("Could not save the worker heartbeat. Retrying on the next interval.");
     }
     await delay(heartbeatMs, undefined, { signal: shutdown.signal });
   }
