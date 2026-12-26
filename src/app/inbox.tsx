@@ -6,6 +6,7 @@ import {
 } from "./inbox-data.ts";
 import { labels } from "./receiver-controls.tsx";
 
+import { BulkRecovery } from "./bulk-recovery.tsx";
 import { EventDetail } from "./event-detail.tsx";
 import { useLiveView } from "./use-live-view.ts";
 
@@ -23,12 +24,13 @@ function impact(dest: Destination) {
 
 interface ReceiverLineProps {
   dest: Destination;
+  review: () => void;
   now: number;
   available: boolean;
   select: (state: string) => void;
 }
 
-function ReceiverLine({ dest, now, available, select }: ReceiverLineProps) {
+function ReceiverLine({ dest, now, available, select, review }: ReceiverLineProps) {
   const name = labels[dest.receiver];
   const busy = dest.pending + dest.inFlight;
   const tone = dest.failed ? "failed" : dest.retrying ? "retrying" : busy ? "pending"
@@ -53,7 +55,13 @@ function ReceiverLine({ dest, now, available, select }: ReceiverLineProps) {
         {dest.nextRetry && <span>{retryTime(dest.nextRetry, now)}</span>}
       </div>
       {dest.failed || dest.retrying
-        ? <a href={`#${dest.receiver}`} aria-label={`Check ${name} receiver`}>Check receiver</a>
+        ? <div className="receiver-actions">
+            <a href={`#${dest.receiver}`} aria-label={`Check ${name} receiver`}>Check receiver</a>
+            {dest.failed > 0 && (
+              <button type="button" className="primary" onClick={review}
+                aria-label={`Review ${dest.failed} failed ${dest.failed === 1 ? "delivery" : "deliveries"} to ${name}`}>Review {dest.failed} failed</button>
+            )}
+          </div>
         : <span className="quiet">{busy ? (available ? "Processing" : "Waiting for worker") :
           dest.total ? "No action needed" : "No action yet"}</span>}
     </div>
@@ -110,6 +118,7 @@ const defaults = { receiver: "", state: "", q: "", page: 1 };
 export function Inbox({ reset, eventPath }: { reset: () => void; eventPath: string }) {
   const [filters, setFilters] = useState(defaults);
   const [input, setInput] = useState("");
+  const [review, setReview] = useState<Destination["receiver"]>();
   const { receiver, state, page, q } = filters;
   const params = new URLSearchParams({ page: String(page) });
   if (receiver) params.set("receiver", receiver);
@@ -161,6 +170,10 @@ export function Inbox({ reset, eventPath }: { reset: () => void; eventPath: stri
           <button type="button" onClick={reload}>Refresh</button>
         </div>
       </div>
+      {review && <BulkRecovery receiver={review} available={available} reset={reset} close={() => {
+        setReview(undefined);
+        reload();
+      }} />}
       {failed && <p role="alert">Could not refresh the inbox. {data ? `Showing results from ${localTime(data.now)}. ` : ""}Check your connection and refresh.</p>}
       {!failed && !data && <p role="status">Loading deliveries…</p>}
       {data && (
@@ -172,7 +185,7 @@ export function Inbox({ reset, eventPath }: { reset: () => void; eventPath: stri
           <div className="routing">
             <h2>Destinations</h2>
             {data.destinations.map(dest => (
-              <ReceiverLine key={dest.receiver} dest={dest} now={now} available={available} select={state => {
+              <ReceiverLine key={dest.receiver} dest={dest} now={now} available={available} review={() => setReview(dest.receiver)} select={state => {
                 setInput("");
                 heading.current?.focus({ preventScroll: true });
                 heading.current?.scrollIntoView({ block: "nearest" });
