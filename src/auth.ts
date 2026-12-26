@@ -66,15 +66,20 @@ export interface SourceScope {
 
 export async function authenticateSource(request: NextRequest, sourceId: string): Promise<SourceScope | null> {
   const bearer = /^Bearer (apk_[A-Za-z0-9_-]{43})$/i.exec(request.headers.get("authorization") ?? "");
-  if (!bearer || !sourceIdPattern.test(sourceId)) return null;
+  if (!sourceIdPattern.test(sourceId)) return null;
 
   const token = cookieToken(request);
+  // A session can send from its own lab after reload. Explicit credentials always have to match.
+  const demo = request.method === "POST" && token && !request.headers.has("authorization") && isDemoMutation(request);
+  if (!bearer && !demo) return null;
+
   const { rows } = await database().query<{ session_id: string; id: string }>(`
     SELECT s.session_id, s.id
     FROM sources s JOIN demo_sessions d ON s.session_id = d.id
-    WHERE s.id = $1 AND s.key_hash = $2 AND d.expires_at > clock_timestamp()
+    WHERE s.id = $1 AND d.expires_at > clock_timestamp()
+      AND (s.key_hash = $2 OR ($2::bytea IS NULL AND d.token_hash = $3))
       AND ($3::bytea IS NULL OR d.token_hash = $3)
-  `, [sourceId, digest(bearer[1]), token === undefined ? null : digest(token)]);
+  `, [sourceId, bearer ? digest(bearer[1]) : null, token === undefined ? null : digest(token)]);
   const source = rows[0];
   return source ? { sessionId: source.session_id, sourceId: source.id } : null;
 }

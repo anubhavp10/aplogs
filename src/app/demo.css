@@ -6,9 +6,9 @@ body {
 }
 
 .demo {
-  max-width: 40rem;
+  max-width: 50rem;
   margin: 0 auto;
-  padding: clamp(1rem, 6vw, 4rem) 1.25rem;
+  padding: clamp(1rem, 4vw, 2.5rem) clamp(.75rem, 4vw, 1.25rem);
 }
 
 .demo header, .demo footer {
@@ -88,6 +88,87 @@ body {
 
 .demo [role="status"] { margin: .5rem 0 0; }
 .demo [role="status"]:empty { margin: 0; }
+
+.lab-heading, .send-actions, .receipt .run-summary, .receipt li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .375rem 1rem;
+}
+
+.lab-heading {
+  padding-bottom: 1.35rem;
+  border-bottom: 1px solid #ccd8de;
+}
+
+.lab-heading span, .example .copy-status {
+  font-size: .875rem;
+  color: #465e68;
+}
+
+.send-actions {
+  justify-content: flex-start;
+  gap: .75rem;
+}
+
+.demo .send-actions button { margin: 0; }
+.demo .send-actions button + button {
+  color: #08645a;
+  border-color: #86aaa7;
+}
+
+.receipt {
+  margin-top: 1rem;
+  background: #edf6f4;
+  border-left: 3px solid #08645a;
+  padding: .75rem 1rem;
+  font-size: .9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.demo .receipt [role="status"] { margin: 0; }
+.receipt progress { width: 100%; accent-color: #08645a; }
+.receipt summary { cursor: pointer; color: #08645a; margin-top: .5rem; }
+.receipt ol { list-style: none; margin: .5rem 0 0; padding: 0; max-height: 18rem; overflow: auto; }
+.receipt li { border-top: 1px solid #c5dad6; padding: .625rem 0; }
+.receipt code { width: 100%; overflow-wrap: anywhere; }
+.demo .send-error p { color: #973525; margin-bottom: .5rem; }
+
+.demo .external {
+  margin-top: 1rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #ccd8de;
+}
+
+.demo .endpoint {
+  display: block;
+  padding: .75rem;
+  background: #edf2f4;
+  border-radius: .375rem;
+  font: .9rem/1.5 Consolas, monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.example pre {
+  font: .875rem/1.65 Consolas, monospace;
+  color: #def6ef;
+  background: #142e39;
+  padding: 1rem;
+  border-radius: .375rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+@media (max-width: 32rem) {
+  .send-actions { gap: .5rem; }
+  .demo .send-actions button { flex: 1 0 auto; font-size: .925rem; padding-inline: .55rem; }
+  .example pre { padding: .75rem; font-size: .8125rem; }
+  .example .copy-status { display: block; }
+  .receipt ol { max-height: 15rem; }
+}
 
 .demo .receiver, .switches, .switches [role="radiogroup"] {
   display: flex;

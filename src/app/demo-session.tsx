@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { EventControls, RequestExample } from "./demo-lab.tsx";
 import { type Mode, type Receiver, ReceiverControls } from "./receiver-controls.tsx";
 
 interface Demo {
@@ -111,22 +112,17 @@ export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
     <section aria-busy={busy}>
       {demo ? (
         <>
-          <h1>{demo.source.name}</h1>
-          <p>This private demo expires on {new Date(demo.expiresAt).toLocaleString()}.</p>
+          <div className="lab-heading">
+            <h1>Demo lab</h1>
+            <span>{demo.source.name} · Expires {new Date(demo.expiresAt).toLocaleString()}</span>
+          </div>
+          <EventControls key={demo.source.id} sourceId={demo.source.id} />
           <h2>Receiver simulator</h2>
-          <p>Test each receiver directly. Slow waits 3 seconds before replying.</p>
+          <p>Change either receiver before sending. Slow waits 3 seconds. Test checks just that receiver.</p>
           {demo.receivers.map((receiver) => (
             <ReceiverControls key={receiver} receiver={receiver} initial={demo.receiverModes[receiver]} reset={reset} />
           ))}
-          <h2>Webhook URL</h2>
-          <p>Send a JSON object with your bearer key and a unique <code>X-Event-Id</code> per event.</p>
-          <input
-            aria-label="Webhook URL"
-            readOnly
-            value={`${window.location.origin}/api/ingress/${demo.source.id}`}
-            onFocus={(e) => e.target.select()}
-          />
-          <h2>Source key</h2>
+          <h2 className="external">Source key</h2>
           {confirming ? (
             <>
               <p>Replacing this key immediately disconnects senders using the current key.</p>
@@ -152,15 +148,18 @@ export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
               <button type="button" onClick={issueKey} disabled={busy}>Create source key</button>
             </>
           )}
+          <p role="status">{message}</p>
+          <RequestExample key={demo.source.id} url={`${window.location.origin}/api/ingress/${demo.source.id}`} />
         </>
       ) : (
         <>
-          <h1>Private demo session</h1>
-          <p>Get a webhook source and two receivers for 24 hours. Tabs in this browser profile share the same demo.</p>
+          <h1>Demo lab</h1>
+          <p>Send one webhook or a burst of 100 to Fulfillment and Audit Log. Switch either receiver to Slow or Failing to see how it responds.</p>
+          <p>Your private demo lasts 24 hours. Tabs in this browser profile share the same session.</p>
           <button type="button" onClick={start} disabled={busy}>{busy ? "Opening demo…" : "Open demo"}</button>
         </>
       )}
-      <p role="status">{message}</p>
+      {!demo && <p role="status">{message}</p>}
     </section>
   );
 }
