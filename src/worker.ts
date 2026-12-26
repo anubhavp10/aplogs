@@ -1,39 +1,105 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { database } from "./database.ts";
 import { migrate } from "./db/migrate.ts";
+import { type AttemptResult, type Claim, claimDelivery, finishAttempt, reclaimExpiredLeases } from "./db/queue.ts";
 import { heartbeatMs } from "./heartbeat.ts";
+import { deliverySender, policies } from "./delivery.ts";
 
-const shutdown = new AbortController();
-process.once("SIGINT", () => shutdown.abort());
-process.once("SIGTERM", () => shutdown.abort());
+type Sender = (claim: Claim) => Promise<AttemptResult>;
 
-const db = database();
-let initialized = false;
+function reportFailure(action: string, error: unknown) {
+  const code = error instanceof Error && "code" in error ? error.code : "unknown";
+  console.error(`Worker could not ${action} (${code}). Retrying on the next interval.`);
+}
 
-try {
-  while (!shutdown.signal.aborted) {
+async function checkIn(maxAttempts: number) {
+  const recovered = await reclaimExpiredLeases(maxAttempts);
+  const { rows } = await database().query(`
+    INSERT INTO worker_heartbeat (singleton, checked_in_at)
+    VALUES (true, clock_timestamp())
+    ON CONFLICT (singleton) DO UPDATE SET checked_in_at = clock_timestamp()
+    RETURNING checked_in_at
+  `);
+  console.log(JSON.stringify({ service: "aplogs-worker", heartbeat: rows[0].checked_in_at, recovered }));
+}
+
+export async function runWorker(send?: Sender, leaseMs = 30_000, maxAttempts = policies.normal.attempts) {
+  const shutdown = new AbortController();
+  const stop = () => shutdown.abort();
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+  const db = database();
+
+  async function pause(ms: number) {
     try {
-      if (!initialized) {
-        await migrate(db);
-        initialized = true;
-      }
-      const { rows } = await db.query(`
-        INSERT INTO worker_heartbeat (singleton, checked_in_at)
-        VALUES (true, clock_timestamp())
-        ON CONFLICT (singleton) DO UPDATE SET checked_in_at = clock_timestamp()
-        RETURNING checked_in_at
-      `);
-      console.log(JSON.stringify({ service: "aplogs-worker", heartbeat: rows[0].checked_in_at }));
+      await delay(ms, undefined, { signal: shutdown.signal });
     } catch (error) {
-      const action = initialized ? "save the worker heartbeat" : "initialize the database";
-      const code = error instanceof Error && "code" in error ? error.code : "unknown";
-      console.error(`Could not ${action} (${code}). Retrying on the next interval.`);
-      initialized = false;
+      if (!shutdown.signal.aborted) throw error;
     }
-    await delay(heartbeatMs, undefined, { signal: shutdown.signal });
   }
-} catch (error) {
-  if (!(error instanceof Error && error.name === "AbortError")) throw error;
-} finally {
-  await db.end();
+
+  async function dispatch() {
+    if (!send) return;
+    while (!shutdown.signal.aborted) {
+      try {
+        const claim = await claimDelivery(leaseMs);
+        if (!claim) {
+          await pause(250);
+          continue;
+        }
+        // The claim has committed and the database connection is free while we wait for the receiver.
+        const result = await send(claim);
+        const saved = await finishAttempt(claim, result);
+        console.log(JSON.stringify({
+          service: "aplogs-worker",
+          deliveryId: claim.deliveryId,
+          generation: claim.generation,
+          attempt: claim.attemptNumber,
+          outcome: saved ? result.outcome : "stale",
+        }));
+      } catch (error) {
+        // When a send or commit throws we leave the lease for recovery to resolve.
+        reportFailure("process the delivery", error);
+        await pause(heartbeatMs);
+      }
+    }
+  }
+
+  async function monitor() {
+    while (!shutdown.signal.aborted) {
+      try {
+        await checkIn(maxAttempts);
+      } catch (error) {
+        reportFailure("check in", error);
+      }
+      await pause(heartbeatMs);
+    }
+  }
+
+  try {
+    while (!shutdown.signal.aborted) {
+      try {
+        await migrate(db);
+        break;
+      } catch (error) {
+        reportFailure("initialize the database", error);
+        await pause(heartbeatMs);
+      }
+    }
+    await Promise.all([monitor(), dispatch()]);
+  } finally {
+    stop();
+    process.off("SIGINT", stop);
+    process.off("SIGTERM", stop);
+    await db.end();
+  }
+}
+
+if (import.meta.main) {
+  const profile = process.env.RETRY_PROFILE ?? "normal";
+  if (profile !== "normal" && profile !== "demo") throw new Error("RETRY_PROFILE must be normal or demo");
+  const origin = process.env.RECEIVER_ORIGIN ?? (process.env.NODE_ENV === "production" ? "" : "http://127.0.0.1:3000");
+  if (!origin) throw new Error("Set RECEIVER_ORIGIN to the web service origin");
+  const policy = policies[profile];
+  await runWorker(deliverySender(origin, policy), 30_000, policy.attempts);
 }

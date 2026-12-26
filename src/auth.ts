@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
-import { database } from "./database.ts";
+import { database, transaction } from "./database.ts";
 import { seedRouting } from "./db/fixtures.ts";
 
 export const sessionSeconds = 24 * 60 * 60;
@@ -38,22 +38,14 @@ export async function currentSession(request: NextRequest): Promise<string | nul
 export async function createSession() {
   const id = randomUUID();
   const token = `aps_${randomBytes(32).toString("base64url")}`;
-  const client = await database().connect();
-  try {
-    await client.query("BEGIN");
+  return transaction(async (client) => {
     await client.query(`
       INSERT INTO demo_sessions (id, token_hash, expires_at)
       VALUES ($1, $2, clock_timestamp() + $3 * interval '1 second')
     `, [id, digest(token), sessionSeconds]);
     await seedRouting(client, id);
-    await client.query("COMMIT");
     return { id, token };
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 export async function issueSourceKey(sessionId: string, sourceId: string) {
@@ -67,7 +59,12 @@ export async function issueSourceKey(sessionId: string, sourceId: string) {
   return result.rowCount === 1 ? key : null;
 }
 
-export async function authenticateSource(request: NextRequest, sourceId: string) {
+export interface SourceScope {
+  sessionId: string;
+  sourceId: string;
+}
+
+export async function authenticateSource(request: NextRequest, sourceId: string): Promise<SourceScope | null> {
   const bearer = /^Bearer (apk_[A-Za-z0-9_-]{43})$/i.exec(request.headers.get("authorization") ?? "");
   if (!bearer || !sourceIdPattern.test(sourceId)) return null;
 

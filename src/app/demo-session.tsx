@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { type Mode, type Receiver, ReceiverControls } from "./receiver-controls.tsx";
 
 interface Demo {
   expiresAt: string;
   source: { id: string; name: string; hasKey: boolean };
-  receivers: string[];
+  receivers: Receiver[];
+  receiverModes: Record<Receiver, Mode>;
 }
 
 const demoPost = { method: "POST", headers: { "X-Aplogs-Demo": "1" } };
@@ -111,14 +113,19 @@ export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
         <>
           <h1>{demo.source.name}</h1>
           <p>This private demo expires on {new Date(demo.expiresAt).toLocaleString()}.</p>
-          <div className="routes">
-            <strong>Subscribed receivers</strong>
-            <ul>
-              {demo.receivers.map((receiver) => (
-                <li key={receiver}>{receiver === "fulfillment" ? "Fulfillment" : "Audit Log"}</li>
-              ))}
-            </ul>
-          </div>
+          <h2>Receiver simulator</h2>
+          <p>Test each receiver directly. Slow waits 3 seconds before replying.</p>
+          {demo.receivers.map((receiver) => (
+            <ReceiverControls key={receiver} receiver={receiver} initial={demo.receiverModes[receiver]} reset={reset} />
+          ))}
+          <h2>Webhook URL</h2>
+          <p>Send a JSON object with your bearer key and a unique <code>X-Event-Id</code> per event.</p>
+          <input
+            aria-label="Webhook URL"
+            readOnly
+            value={`${window.location.origin}/api/ingress/${demo.source.id}`}
+            onFocus={(e) => e.target.select()}
+          />
           <h2>Source key</h2>
           {confirming ? (
             <>

@@ -11,11 +11,12 @@ async function sessionResponse(request: NextRequest, create: boolean) {
     const fresh = existing ? null : await createSession();
     const { rows } = await database().query(`
       SELECT d.expires_at, s.id, s.name, s.key_hash IS NOT NULL AS has_key,
-        ARRAY(
-          SELECT dest.receiver FROM subscriptions sub
+        (
+          SELECT json_object_agg(dest.receiver, dest.mode ORDER BY dest.receiver DESC)
+          FROM subscriptions sub
           JOIN destinations dest ON (sub.session_id, sub.destination_id) = (dest.session_id, dest.id)
-          WHERE sub.session_id = s.session_id AND sub.source_id = s.id ORDER BY dest.receiver DESC
-        ) AS receivers
+          WHERE sub.session_id = s.session_id AND sub.source_id = s.id
+        ) AS modes
       FROM demo_sessions d JOIN sources s ON s.session_id = d.id
       WHERE d.id = $1 AND d.expires_at > clock_timestamp() AND s.name = 'Demo Store'
     `, [existing ?? fresh?.id]);
@@ -25,7 +26,8 @@ async function sessionResponse(request: NextRequest, create: boolean) {
     const response = NextResponse.json({
       expiresAt: row.expires_at,
       source: { id: row.id, name: row.name, hasKey: row.has_key },
-      receivers: row.receivers,
+      receivers: Object.keys(row.modes ?? {}),
+      receiverModes: row.modes ?? {},
     }, { headers, status: fresh ? 201 : 200 });
     if (fresh) {
       response.cookies.set(cookieName, fresh.token, {

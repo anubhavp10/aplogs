@@ -1,4 +1,4 @@
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 
 let pool: Pool | undefined;
 
@@ -14,4 +14,24 @@ export function database() {
     pool.on("error", () => console.error("PostgreSQL connection lost"));
   }
   return pool;
+}
+
+export async function transaction<T>(write: (client: PoolClient) => Promise<T>) {
+  const client = await database().connect();
+  let discard = false;
+  try {
+    await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+    const result = await write(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      discard = true;
+    }
+    throw error;
+  } finally {
+    client.release(discard);
+  }
 }

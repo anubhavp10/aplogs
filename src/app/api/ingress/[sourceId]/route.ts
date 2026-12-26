@@ -1,19 +1,21 @@
 import type { NextRequest } from "next/server";
-import { authenticateSource } from "../../../../auth.ts";
+import { acceptWebhook } from "../../../../ingress.ts";
+import { withSource } from "../handler.ts";
+import { readWebhook } from "../webhook.ts";
 
 export async function GET(request: NextRequest, context: RouteContext<"/api/ingress/[sourceId]">) {
-  const headers = { "Cache-Control": "private, no-store" };
-  try {
-    const { sourceId } = await context.params;
-    const source = await authenticateSource(request, sourceId);
-    if (!source) {
-      return Response.json({ error: "Invalid source credentials" }, {
-        status: 401,
-        headers: { ...headers, "WWW-Authenticate": "Bearer" },
-      });
-    }
-    return Response.json({ sourceId: source.sourceId }, { headers });
-  } catch {
-    return Response.json({ error: "Authentication unavailable" }, { status: 503, headers });
-  }
+  const { sourceId } = await context.params;
+  return withSource(request, sourceId, async (source) => Response.json({ sourceId: source.sourceId }));
+}
+
+export async function POST(request: NextRequest, context: RouteContext<"/api/ingress/[sourceId]">) {
+  const { sourceId } = await context.params;
+  return withSource(request, sourceId, async (source) => {
+    const webhook = await readWebhook(request);
+    const { created, receipt } = await acceptWebhook(source, webhook);
+    return Response.json(receipt, {
+      status: created ? 202 : 200,
+      headers: { Location: `/api/ingress/${source.sourceId}/receipts/${receipt.receiptId}` },
+    });
+  });
 }
