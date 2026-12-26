@@ -1,42 +1,11 @@
 import assert from "node:assert/strict";
-import { fork } from "node:child_process";
-import { once } from "node:events";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { httpFixture, sender } from "./http-fixture.ts";
+import { sender, workerFixture } from "./http-fixture.ts";
 
 test("HTTP ingress through the production worker to both demo receivers", { timeout: 90000 }, async (t) => {
-  let worker: ReturnType<typeof fork> | undefined;
-  // Cleanup runs in registration order. Stop polling before the fixture drops its schema.
-  async function stopWorker() {
-    if (worker && worker.exitCode === null && worker.signalCode === null) {
-      const exited = once(worker, "exit");
-      worker.kill();
-      await exited;
-    }
-  }
-  t.after(stopWorker);
-  const { origin, db, url } = await httpFixture(t);
-  const { send, cookie } = await sender(origin);
-  const headers = { origin, cookie, "x-aplogs-demo": "1" };
-
-  async function set(receiver: string, mode: string) {
-    const response = await fetch(`${origin}/api/demo/receivers/${receiver}?mode=${mode}`, {
-      method: "PATCH", headers,
-    });
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { receiver, mode });
-  }
-
-  function startWorker(profile: string) {
-    worker = fork(new URL("../src/worker.ts", import.meta.url), {
-      env: {
-        ...process.env, DATABASE_URL: url.href, NODE_ENV: "production", RECEIVER_ORIGIN: origin,
-        RETRY_PROFILE: profile, WORKER_HEARTBEAT_MS: "1000",
-      },
-      execArgv: [], stdio: ["ignore", "ignore", "inherit", "ipc"],
-    });
-  }
+  const { origin, db, startWorker, stopWorker, exitCode } = await workerFixture(t);
+  const { send, setMode } = await sender(origin);
   startWorker("demo");
 
   async function history(id: string) {
@@ -58,7 +27,7 @@ test("HTTP ingress through the production worker to both demo receivers", { time
   async function waitFor(id: string, complete: (rows: Awaited<ReturnType<typeof history>>) => boolean) {
     const until = performance.now() + 25000;
     do {
-      assert.equal(worker?.exitCode, null, "Worker exited early");
+      assert.equal(exitCode(), null, "Worker exited early");
       const rows = await history(id);
       if (complete(rows)) return rows;
       await delay(40);
@@ -67,12 +36,12 @@ test("HTTP ingress through the production worker to both demo receivers", { time
   }
 
   async function scenario(id: string, fulfillment: string, audit: string, restore = false) {
-    await Promise.all([set("fulfillment", fulfillment), set("audit_log", audit)]);
+    await Promise.all([setMode("fulfillment", fulfillment), setMode("audit_log", audit)]);
     const event = await send(id, '{"order_id":"delivery-test"}');
     assert.equal(event.status, 202);
     if (restore) {
       await waitFor(id, rows => rows.some(r => r.http_status === 503));
-      await set("fulfillment", "healthy");
+      await setMode("fulfillment", "healthy");
     }
     const rows = await waitFor(id, rows => new Set(rows.map(r => r.id)).size === 2 &&
       rows.every(r => ["failed", "acknowledged"].includes(r.state)));
@@ -117,7 +86,7 @@ test("HTTP ingress through the production worker to both demo receivers", { time
   t.diagnostic(JSON.stringify(totals));
 
   await stopWorker();
-  await set("audit_log", "failing");
+  await setMode("audit_log", "failing");
   const normal = await send("normal-window", "{}");
   assert.equal(normal.status, 202);
   startWorker("normal");

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { fork, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createRequire } from "node:module";
@@ -60,8 +60,18 @@ export async function sender(origin: string) {
   const cookie = response.headers.get("set-cookie")?.split(";")[0];
   assert(cookie);
   const { source } = await response.json();
+  const sessionHeaders = { ...headers, cookie };
+
+  async function setMode(receiver: string, mode: string) {
+    const response = await fetch(`${origin}/api/demo/receivers/${receiver}?mode=${mode}`, {
+      method: "PATCH", headers: sessionHeaders,
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { receiver, mode });
+  }
+
   const issued = await fetch(`${origin}/api/demo/sources/${source.id}/key`, {
-    method: "POST", headers: { ...headers, cookie },
+    method: "POST", headers: sessionHeaders,
   });
   assert.equal(issued.status, 200);
   const { key } = await issued.json();
@@ -93,5 +103,30 @@ export async function sender(origin: string) {
     assert.equal(result.status, 200);
     return result.json();
   }
-  return { sourceId: source.id, cookie, send, lookup };
+  return { sourceId: source.id, cookie, send, lookup, setMode };
+}
+
+export async function workerFixture(t: TestContext) {
+  let worker: ReturnType<typeof fork> | undefined;
+  // Cleanup runs in registration order. Stop polling before the fixture drops its schema.
+  async function stopWorker() {
+    if (worker && worker.exitCode === null && worker.signalCode === null) {
+      const exited = once(worker, "exit");
+      worker.kill();
+      await exited;
+    }
+  }
+  t.after(stopWorker);
+  const { origin, db, url } = await httpFixture(t);
+  function startWorker(profile: string) {
+    worker = fork(new URL("../src/worker.ts", import.meta.url), {
+      env: {
+        ...process.env, DATABASE_URL: url.href, NODE_ENV: "production", RECEIVER_ORIGIN: origin,
+        RETRY_PROFILE: profile, WORKER_HEARTBEAT_MS: "1000",
+      },
+      execArgv: [], stdio: ["ignore", "ignore", "inherit", "ipc"],
+    });
+  }
+
+  return { origin, db, startWorker, stopWorker, exitCode: () => worker?.exitCode };
 }

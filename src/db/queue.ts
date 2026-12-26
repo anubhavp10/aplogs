@@ -17,16 +17,25 @@ export type AttemptResult = { responsePreview?: string; durationMs?: number } & 
   | { outcome: "network_error" | "unknown"; errorCode: string; retryInMs?: number }
 );
 
-export async function claimDelivery(leaseMs = 30_000): Promise<Claim | null> {
+export async function claimDelivery(leaseMs = 30_000, perDestination?: number): Promise<Claim | null> {
   if (!Number.isSafeInteger(leaseMs) || leaseMs < 1 || leaseMs > 2_147_483_647) {
     throw new RangeError("Invalid delivery lease duration");
   }
 
+  if (perDestination !== undefined && (!Number.isSafeInteger(perDestination) || perDestination < 1)) {
+    throw new RangeError("Invalid destination capacity");
+  }
+
   return transaction(async (client) => {
     const { rows: [lease] } = await client.query<Omit<Claim, "attemptNumber">>(`
-      WITH due AS (
+      WITH full_destinations AS MATERIALIZED (
+        SELECT session_id, destination_id FROM deliveries
+        WHERE state = 'in_flight' AND $2::integer IS NOT NULL
+        GROUP BY session_id, destination_id HAVING count(*) >= $2
+      ), due AS (
         SELECT session_id, id FROM deliveries
         WHERE state IN ('pending', 'retrying') AND next_attempt_at <= statement_timestamp()
+          AND (session_id, destination_id) NOT IN (SELECT session_id, destination_id FROM full_destinations)
         ORDER BY next_attempt_at, id
         LIMIT 1 FOR UPDATE SKIP LOCKED
       )
@@ -38,7 +47,7 @@ export async function claimDelivery(leaseMs = 30_000): Promise<Claim | null> {
       RETURNING d.session_id AS "sessionId", d.id AS "deliveryId", d.event_id AS "eventId",
                 d.destination_id AS "destinationId", d.generation, d.lease_token AS "leaseToken",
                 d.lease_expires_at AS "leaseExpiresAt"
-    `, [leaseMs]);
+    `, [leaseMs, perDestination ?? null]);
     if (!lease) return null;
 
     // The delivery lock serializes numbering within this generation, even across worker processes.

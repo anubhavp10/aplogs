@@ -7,6 +7,9 @@ import { deliverySender, policies } from "./delivery.ts";
 
 type Sender = (claim: Claim) => Promise<AttemptResult>;
 
+const globalCapacity = 8;
+const destinationCapacity = 4;
+
 function reportFailure(action: string, error: unknown) {
   const code = error instanceof Error && "code" in error ? error.code : "unknown";
   console.error(`Worker could not ${action} (${code}). Retrying on the next interval.`);
@@ -38,31 +41,46 @@ export async function runWorker(send?: Sender, leaseMs = 30_000, maxAttempts = p
     }
   }
 
+  async function deliver(claim: Claim, sender: Sender) {
+    try {
+      const result = await sender(claim);
+      const saved = await finishAttempt(claim, result);
+      console.log(JSON.stringify({
+        service: "aplogs-worker",
+        deliveryId: claim.deliveryId,
+        generation: claim.generation,
+        attempt: claim.attemptNumber,
+        outcome: saved ? result.outcome : "stale",
+      }));
+    } catch (error) {
+      // Leave the lease for recovery if the send or commit failed.
+      reportFailure("process the delivery", error);
+    }
+  }
+
   async function dispatch() {
     if (!send) return;
+    const active = new Set<Promise<void>>();
+    // One dispatcher commits each reservation before the next capacity check. HTTP runs concurrently.
     while (!shutdown.signal.aborted) {
       try {
-        const claim = await claimDelivery(leaseMs);
+        if (active.size >= globalCapacity) {
+          await Promise.race(active);
+          continue;
+        }
+        const claim = await claimDelivery(leaseMs, destinationCapacity);
         if (!claim) {
           await pause(250);
           continue;
         }
-        // The claim has committed and the database connection is free while we wait for the receiver.
-        const result = await send(claim);
-        const saved = await finishAttempt(claim, result);
-        console.log(JSON.stringify({
-          service: "aplogs-worker",
-          deliveryId: claim.deliveryId,
-          generation: claim.generation,
-          attempt: claim.attemptNumber,
-          outcome: saved ? result.outcome : "stale",
-        }));
+        const task = deliver(claim, send).finally(() => active.delete(task));
+        active.add(task);
       } catch (error) {
-        // When a send or commit throws we leave the lease for recovery to resolve.
-        reportFailure("process the delivery", error);
+        reportFailure("claim a delivery", error);
         await pause(heartbeatMs);
       }
     }
+    await Promise.all(active);
   }
 
   async function monitor() {

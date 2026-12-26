@@ -20,6 +20,7 @@
     "test:ingress": "npm run build && node --env-file-if-exists=.env.local --test tests/ingress.http.ts",
     "test:receivers": "npm run build && node --env-file-if-exists=.env.local --test tests/receivers.http.ts",
     "test:delivery": "npm run build && node --env-file-if-exists=.env.local --test tests/delivery.http.ts",
+    "test:isolation": "npm run build && node --env-file-if-exists=.env.local --test tests/isolation.http.ts",
     "check": "npm run lint && npm run typecheck && npm test"
   },
   "dependencies": {
