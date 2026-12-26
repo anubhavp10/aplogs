@@ -22,6 +22,7 @@ export async function GET(request: NextRequest, context: RouteContext<"/api/demo
              statement_timestamp() AS now, (SELECT checked_in_at FROM worker_heartbeat WHERE singleton) AS heartbeat,
              COALESCE((
                SELECT json_agg(json_build_object(
+                 'id', d.id, 'version', d.version::text,
                  'receiver', dest.receiver, 'state', d.state, 'generation', d.generation,
                  'nextAttemptAt', d.next_attempt_at, 'leaseExpiresAt', d.lease_expires_at,
                  'attempts', COALESCE((

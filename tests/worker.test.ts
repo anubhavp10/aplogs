@@ -6,6 +6,7 @@ import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { database, transaction } from "../src/database.ts";
 import { seedRouting } from "../src/db/fixtures.ts";
+import { recoverDelivery } from "../src/db/recovery.ts";
 import { migrate } from "../src/db/migrate.ts";
 import { type Claim, claimDelivery, finishAttempt, reclaimExpiredLeases } from "../src/db/queue.ts";
 
@@ -147,10 +148,10 @@ test("PostgreSQL delivery leases", { skip, timeout: 40000 }, async (t) => {
     assert.equal(retry.generation, 0);
     assert.notEqual(retry.leaseToken, first.leaseToken);
     assert(await finishAttempt(retry, { outcome: "network_error", errorCode: "connection_reset" }));
-    assert.equal((await history(id))[1].state, "failed");
-    await db.query(`
-      UPDATE deliveries SET state = 'retrying', generation = generation + 1, next_attempt_at = now() WHERE id = $1
-    `, [id]);
+    const failed = (await history(id))[1];
+    assert.equal(failed.state, "failed");
+    const recovery = await recoverDelivery(retry.sessionId, id, String(failed.version), randomUUID());
+    assert.equal(typeof recovery, "object");
     const replay = await claimDelivery();
     assert(replay);
     assert.equal(replay.attemptNumber, 1);

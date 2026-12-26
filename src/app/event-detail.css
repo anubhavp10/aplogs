@@ -102,3 +102,22 @@
   .event-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .inspector .modes button, .inspector label, .inspector .find button { min-height: 2.6rem; }
 }
+.history > button.recover { margin-top: .7rem; }
+.history button.recover {
+  background: var(--sea);
+  border-color: var(--sea);
+  color: white;
+}
+.history button.recover:enabled:hover { background: #044d45; }
+.history .confirmation {
+  margin-top: .8rem;
+  padding: .95rem;
+  background: #f0f7f6;
+  border: 1px solid #b9d7d2;
+  border-radius: .45rem;
+  font-size: .925rem;
+}
+.confirmation h4 { margin: 0; font-size: 1rem; }
+.confirmation p { margin-block: .4rem; }
+.confirmation .uncertain, .confirmation [role="alert"] { color: var(--attention); font-weight: 600; }
+.confirmation .event-row { margin-top: .85rem; gap: .7rem; }

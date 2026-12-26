@@ -24,6 +24,7 @@
     "test:lab": "npm run build && node --env-file-if-exists=.env.local --test tests/lab.http.ts",
     "test:inbox": "npm run build && node --env-file-if-exists=.env.local --test tests/inbox.http.ts",
     "test:event": "npm run build && node --env-file-if-exists=.env.local --test tests/event.http.ts",
+    "test:recovery": "npm run build && node --env-file-if-exists=.env.local --test tests/recovery.http.ts",
     "check": "npm run lint && npm run typecheck && npm test"
   },
   "dependencies": {

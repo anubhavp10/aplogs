@@ -101,6 +101,16 @@ export async function finishAttempt(claim: Claim, result: AttemptResult): Promis
       "status" in result ? result.status : null, "errorCode" in result ? result.errorCode : null,
       result.durationMs ?? null, result.responsePreview ?? null]);
     if (logged.rowCount !== 1) throw new Error("Open attempt missing for the current lease");
+    if (generation > 0 && state !== "retrying") {
+      const completed = await client.query(`
+        UPDATE recovery_items SET result = $4, finished_at = d.updated_at
+        FROM deliveries d
+        WHERE (recovery_items.session_id, recovery_items.delivery_id, recovery_items.generation) =
+              (d.session_id, d.id, d.generation)
+          AND d.session_id = $1 AND d.id = $2 AND d.generation = $3 AND recovery_items.result IS NULL
+      `, [sessionId, deliveryId, generation, state]);
+      if (completed.rowCount !== 1) throw new Error("Missing recovery record for this generation");
+    }
     return true;
   });
 }
@@ -130,7 +140,11 @@ export async function reclaimExpiredLeases(maxAttempts = 11): Promise<number> {
           lease_token = NULL, lease_expires_at = NULL,
           next_attempt_at = c.next_attempt_at, updated_at = statement_timestamp()
         FROM closed c WHERE (d.session_id, d.id) = (c.session_id, c.delivery_id)
-        RETURNING d.id
+        RETURNING d.session_id, d.id, d.generation, d.updated_at, d.state
+      ), stopped AS (
+        UPDATE recovery_items i SET result = 'failed', finished_at = r.updated_at
+        FROM released r WHERE r.state = 'failed' AND i.result IS NULL
+          AND (i.session_id, i.delivery_id, i.generation) = (r.session_id, r.id, r.generation)
       )
       SELECT (SELECT count(*)::int FROM expired) AS expired, count(*)::int AS released FROM released
     `, [maxAttempts]);

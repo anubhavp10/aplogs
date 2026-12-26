@@ -12,8 +12,9 @@ interface Attempt extends Pick<Delivery, "outcome" | "status" | "error" | "durat
   preview: string | null;
 }
 
-interface Timeline extends Pick<Delivery, "receiver" | "state" | "nextAttemptAt" | "leaseExpiresAt"> {
+interface Timeline extends Pick<Delivery, "id" | "receiver" | "state" | "nextAttemptAt" | "leaseExpiresAt"> {
   generation: number;
+  version: string;
   attempts: Attempt[];
 }
 
@@ -39,7 +40,77 @@ function Timestamp({ at }: { at: string }) {
   })}</time>;
 }
 
-function History({ route, now, active }: { route: Timeline; now: number; active: boolean }) {
+interface HistoryProps {
+  route: Timeline;
+  event: EventView;
+  now: number;
+  reset: () => void;
+  reload: () => void;
+}
+
+function Recover({ route, event, reset, reload }: HistoryProps) {
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const name = labels[route.receiver];
+  const uncertain = route.attempts.some(a => a.outcome === "unknown");
+  const sibling = event.destinations.find(d => d.id !== route.id);
+
+  async function confirm() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const response = await fetch(`/api/demo/deliveries/${route.id}/recover?version=${route.version}`, {
+        method: "POST", redirect: "error",
+        headers: { "X-Aplogs-Demo": "1", "Idempotency-Key": key },
+      });
+      if (response.status === 401) return reset();
+      if (response.status === 409 || response.status === 404) {
+        setMessage("This selection changed. Refresh and review the delivery again.");
+        setConfirmed(true);
+      } else if (response.status === 202) {
+        setMessage("Recovery accepted. Refresh to check progress.");
+        setConfirmed(true);
+      } else {
+        throw new Error();
+      }
+      reload();
+    } catch {
+      setMessage("Could not confirm recovery. Retry this confirmation safely or refresh to check the result.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (confirmed) return <p role="status">{message}</p>;
+  if (!key) return (
+    <button type="button" className="recover" onClick={() => setKey(crypto.randomUUID())}>
+      Review recovery
+    </button>
+  );
+
+  return (
+    <div className="confirmation">
+      <h4>Retry one delivery to {name}?</h4>
+      <p>{event.orderId ? `Order ID ${event.orderId}` : "Order ID unavailable"} · Event <code>{event.eventId}</code></p>
+      <p>Run {route.generation + 2} resends the original payload with the same delivery ID.
+        {sibling && ` This retry skips ${labels[sibling.receiver]}.`}</p>
+      {uncertain && <p className="uncertain">A previous attempt has an unknown outcome. Check whether {name} already processed it to avoid duplicate work.</p>}
+      {event.worker !== "ok" && <p>Delivery will wait for the worker to reconnect.</p>}
+      <div className="event-row">
+        <button type="button" className="recover" disabled={busy} onClick={confirm}>
+          {busy ? "Queueing…" : `Retry ${name}`}
+        </button>
+        <button type="button" disabled={busy} onClick={() => { setKey(""); setMessage(""); }}>Cancel</button>
+      </div>
+      {message && <p role="alert">{message}</p>}
+    </div>
+  );
+}
+
+function History(props: HistoryProps) {
+  const { route, now, event } = props;
   const { receiver, attempts, state, nextAttemptAt, leaseExpiresAt } = route;
   return (
     <section className={`history ${state}`} aria-label={labels[receiver]}>
@@ -50,10 +121,11 @@ function History({ route, now, active }: { route: Timeline; now: number; active:
       {state === "retrying" && nextAttemptAt && (
         <p>Next attempt <Timestamp at={nextAttemptAt} /> · {retryTime(nextAttemptAt, now)}</p>
       )}
-      {state === "pending" && <p>Waiting for the first attempt</p>}
+      {state === "pending" && <p>{route.generation ? `Run ${route.generation + 1} queued` : "Waiting for the first attempt"}</p>}
       {state === "in_flight" && leaseExpiresAt && <p>{Date.parse(leaseExpiresAt) <= now ? "Awaiting lease recovery" : "Lease expires"} <Timestamp at={leaseExpiresAt} /></p>}
       {state === "failed" && <p>Automatic retries stopped · <a href={`#${receiver}`}>Check receiver</a></p>}
-      {!active && nextAttemptAt && <p>Worker unavailable</p>}
+      {state === "failed" && <Recover key={route.version} {...props} />}
+      {event.worker !== "ok" && nextAttemptAt && <p>Worker unavailable</p>}
       <ol>
         {attempts.map((a, index) => (
           <li key={`${a.generation}/${a.number}`} className={a.outcome ?? "sending"}>
@@ -180,7 +252,7 @@ export function EventDetail({ path, reset }: { path: string; reset: () => void }
                 <button className="jump" type="button" onClick={showPayload}>Payload ↓</button>
               </div>
               {data.destinations.length === 0 && <p>No destinations received this event.</p>}
-              {data.destinations.toSorted((a, b) => Number(b.receiver === from) - Number(a.receiver === from)).map(route => <History key={route.receiver} route={route} now={now} active={data.worker === "ok"} />)}
+              {data.destinations.toSorted((a, b) => Number(b.receiver === from) - Number(a.receiver === from)).map(route => <History key={route.receiver} route={route} now={now} event={data} reset={reset} reload={reload} />)}
             </div>
             <div>
               <Payload body={data.payload} bytes={data.bytes} redacted={data.redacted} />

@@ -90,7 +90,7 @@ function DeliveryRow({ item, now, available }: { item: Delivery; now: number; av
         {item.state === "failed" ? (
           <>
             <strong>{action}</strong>
-            <span>Automatic retries stopped</span>
+            <a className="review-recovery" href={`#event/${item.receiptId}/${item.receiver}`}>Review recovery</a>
           </>
         ) : (
           <>

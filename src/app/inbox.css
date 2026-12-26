@@ -165,6 +165,12 @@
 }
 .delivery + .delivery { border-top: 1px solid #e0e8eb; }
 .delivery:hover { background: #f5f9fb; }
+.delivery .review-recovery {
+  display: block;
+  width: fit-content;
+  padding-block: .45rem;
+  line-height: 1.35;
+}
 .delivery strong { font-weight: 600; }
 .delivery span {
   display: block;
