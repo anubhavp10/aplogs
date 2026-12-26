@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-const labels = { fulfillment: "Fulfillment", audit_log: "Audit Log" };
+export const labels = { fulfillment: "Fulfillment", audit_log: "Audit Log" };
 const modes = ["healthy", "failing", "slow"] as const;
 export type Receiver = keyof typeof labels;
 export type Mode = typeof modes[number];
@@ -43,7 +43,7 @@ export function ReceiverControls({ receiver, initial, reset }: Props) {
   }
 
   return (
-    <div className="receiver">
+    <div className="receiver" id={receiver} tabIndex={-1}>
       <div>
         <strong>{name}</strong>
         <div role="status" aria-label={`${name} result`}>{message}</div>

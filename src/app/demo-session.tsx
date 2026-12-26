@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { EventControls, RequestExample } from "./demo-lab.tsx";
+import { Inbox } from "./inbox.tsx";
 import { type Mode, type Receiver, ReceiverControls } from "./receiver-controls.tsx";
 
 interface Demo {
@@ -13,12 +14,35 @@ interface Demo {
 
 const demoPost = { method: "POST", headers: { "X-Aplogs-Demo": "1" } };
 
+function showLab() {
+  return ["#lab", "#fulfillment", "#audit_log"].includes(window.location.hash);
+}
+
 export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
   const [demo, setDemo] = useState<Demo | null>(null);
+  const [lab, setLab] = useState(false);
   const [busy, setBusy] = useState(hasCookie);
   const [key, setKey] = useState("");
   const [message, setMessage] = useState("");
   const [confirming, setConfirming] = useState(false);
+
+  useEffect(() => {
+    function navigate() {
+      setLab(showLab());
+      window.scrollTo(0, 0);
+    }
+    setLab(showLab());
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
+
+  useEffect(() => {
+    if (!demo || !lab) return;
+    const receiver = window.location.hash.slice(1);
+    if (receiver === "fulfillment" || receiver === "audit_log") {
+      document.getElementById(receiver)?.focus();
+    }
+  }, [demo, lab]);
 
   useEffect(() => {
     if (!hasCookie) return;
@@ -51,12 +75,12 @@ export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
     }
   }
 
-  function reset() {
+  const reset = useCallback(() => {
     setKey("");
     setConfirming(false);
     setDemo(null);
     setMessage("Your demo has expired. Start a new session to continue.");
-  }
+  }, []);
 
   async function issueKey() {
     if (!demo) return;
@@ -109,57 +133,78 @@ export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
   }
 
   return (
-    <section aria-busy={busy}>
-      {demo ? (
-        <>
-          <div className="lab-heading">
-            <h1>Demo lab</h1>
-            <span>{demo.source.name} · Expires {new Date(demo.expiresAt).toLocaleString()}</span>
-          </div>
-          <EventControls key={demo.source.id} sourceId={demo.source.id} />
-          <h2>Receiver simulator</h2>
-          <p>Change either receiver before sending. Slow waits 3 seconds. Test checks just that receiver.</p>
-          {demo.receivers.map((receiver) => (
-            <ReceiverControls key={receiver} receiver={receiver} initial={demo.receiverModes[receiver]} reset={reset} />
-          ))}
-          <h2 className="external">Source key</h2>
-          {confirming ? (
+    <>
+      <header className="app-bar">
+        <strong><svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28" fill="none">
+          <path d="M5 14h3c6 0 5-8 11-8h4M8 14c6 0 5 8 11 8h4" stroke="currentColor" strokeWidth="3" />
+          <circle cx="5" cy="14" r="4" fill="currentColor" />
+          <circle cx="23" cy="6" r="4" fill="currentColor" />
+          <circle cx="23" cy="22" r="4" fill="currentColor" />
+        </svg>Aplogs</strong>
+        {demo ? (
+          <nav aria-label="Workspace">
+            <a href="#inbox" aria-current={lab ? undefined : "page"}>Inbox</a>
+            <a href="#lab" aria-current={lab ? "page" : undefined}>Demo lab</a>
+          </nav>
+        ) : <span>Webhook delivery and recovery</span>}
+        {demo && <span className="source-name">{demo.source.name}</span>}
+      </header>
+      {demo && !lab && <Inbox key={demo.source.id} reset={reset} />}
+      <div className="demo" hidden={!!demo && !lab}>
+        <section aria-busy={busy}>
+          {demo ? (
             <>
-              <p>Replacing this key immediately disconnects senders using the current key.</p>
-              <button type="button" onClick={issueKey} disabled={busy}>Confirm replacement</button>
-              <button type="button" onClick={() => setConfirming(false)}>Cancel</button>
-            </>
-          ) : key ? (
-            <>
-              <p>Copy the key before leaving. You can replace it later.</p>
-              <input aria-label="Source key" readOnly value={key} onFocus={(e) => e.target.select()} />
-              <button type="button" onClick={copyKey}>Copy key</button>
-              <button type="button" onClick={checkKey} disabled={busy}>Check access</button>
-              <button type="button" onClick={() => { setKey(""); setMessage(""); }}>Dismiss key</button>
-            </>
-          ) : demo.source.hasKey ? (
-            <>
-              <p>A key is active. For security, it can only be viewed when you create it.</p>
-              <button type="button" onClick={() => setConfirming(true)}>Replace key</button>
+              <div className="lab-heading">
+                <h1>Demo lab</h1>
+                <span>{demo.source.name} · Expires {new Date(demo.expiresAt).toLocaleString()}</span>
+              </div>
+              <EventControls key={demo.source.id} sourceId={demo.source.id} />
+              <a className="inbox-link" href="#inbox">View deliveries in inbox</a>
+              <h2>Receiver simulator</h2>
+              <p>Change either receiver before sending. Slow waits 3 seconds. Test checks just that receiver.</p>
+              {demo.receivers.map((receiver) => (
+                <ReceiverControls key={receiver} receiver={receiver} initial={demo.receiverModes[receiver]} reset={reset} />
+              ))}
+              <h2 className="external">Source key</h2>
+              {confirming ? (
+                <>
+                  <p>Replacing this key immediately disconnects senders using the current key.</p>
+                  <button type="button" onClick={issueKey} disabled={busy}>Confirm replacement</button>
+                  <button type="button" onClick={() => setConfirming(false)}>Cancel</button>
+                </>
+              ) : key ? (
+                <>
+                  <p>Copy the key before leaving. You can replace it later.</p>
+                  <input aria-label="Source key" readOnly value={key} onFocus={(e) => e.target.select()} />
+                  <button type="button" onClick={copyKey}>Copy key</button>
+                  <button type="button" onClick={checkKey} disabled={busy}>Check access</button>
+                  <button type="button" onClick={() => { setKey(""); setMessage(""); }}>Dismiss key</button>
+                </>
+              ) : demo.source.hasKey ? (
+                <>
+                  <p>A key is active. For security, it can only be viewed when you create it.</p>
+                  <button type="button" onClick={() => setConfirming(true)}>Replace key</button>
+                </>
+              ) : (
+                <>
+                  <p>Use a key to authenticate requests from {demo.source.name}.</p>
+                  <button type="button" onClick={issueKey} disabled={busy}>Create source key</button>
+                </>
+              )}
+              <p role="status">{message}</p>
+              <RequestExample key={demo.source.id} url={`${window.location.origin}/api/ingress/${demo.source.id}`} />
             </>
           ) : (
             <>
-              <p>Use a key to authenticate requests from {demo.source.name}.</p>
-              <button type="button" onClick={issueKey} disabled={busy}>Create source key</button>
+              <h1>Incident inbox</h1>
+              <p>Send one webhook or a burst of 100 to Fulfillment and Audit Log. Switch either receiver to Slow or Failing to see how it responds.</p>
+              <p>Your private demo lasts 24 hours. Tabs in this browser profile share the same session.</p>
+              <button type="button" onClick={start} disabled={busy}>{busy ? "Opening demo…" : "Open demo"}</button>
             </>
           )}
-          <p role="status">{message}</p>
-          <RequestExample key={demo.source.id} url={`${window.location.origin}/api/ingress/${demo.source.id}`} />
-        </>
-      ) : (
-        <>
-          <h1>Demo lab</h1>
-          <p>Send one webhook or a burst of 100 to Fulfillment and Audit Log. Switch either receiver to Slow or Failing to see how it responds.</p>
-          <p>Your private demo lasts 24 hours. Tabs in this browser profile share the same session.</p>
-          <button type="button" onClick={start} disabled={busy}>{busy ? "Opening demo…" : "Open demo"}</button>
-        </>
-      )}
-      {!demo && <p role="status">{message}</p>}
-    </section>
+          {!demo && <p role="status">{message}</p>}
+        </section>
+      </div>
+    </>
   );
 }

@@ -11,21 +11,6 @@ body {
   padding: clamp(1rem, 4vw, 2.5rem) clamp(.75rem, 4vw, 1.25rem);
 }
 
-.demo header, .demo footer {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: .25rem 1.25rem;
-  color: #465e68;
-  font-size: .9rem;
-}
-
-.demo header strong {
-  font-size: 1.5rem;
-  color: #08645a;
-  letter-spacing: -.045em;
-}
-
 .demo section {
   margin: 1.5rem 0;
   border: 1px solid #ccd8de;

@@ -128,5 +128,5 @@ export async function workerFixture(t: TestContext) {
     });
   }
 
-  return { origin, db, startWorker, stopWorker, exitCode: () => worker?.exitCode };
+  return { origin, db, url, startWorker, stopWorker, exitCode: () => worker?.exitCode };
 }
