@@ -6,59 +6,11 @@ import {
 } from "./inbox-data.ts";
 import { labels } from "./receiver-controls.tsx";
 
-function useInbox(query: string, reset: () => void) {
-  const [data, setData] = useState<Snapshot & { query: string }>();
-  const [failed, setFailed] = useState(false);
-  const refresh = useRef<() => void>(() => {});
-  const [now, setNow] = useState(0);
+import { EventDetail } from "./event-detail.tsx";
+import { useLiveView } from "./use-live-view.ts";
 
-  useEffect(() => {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    let tick: ReturnType<typeof setInterval>;
-    let loading = false;
-    async function load() {
-      if (loading || document.hidden) return;
-      loading = true;
-      clearTimeout(timer);
-      let delay = 5000;
-      try {
-        const result = await fetch(`/api/demo/inbox?${query}`, {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
-          cache: "no-store",
-        });
-        if (controller.signal.aborted) return;
-        if (result.status === 401) return reset();
-        if (!result.ok) throw new Error();
-        const snapshot: Snapshot = await result.json();
-        if (controller.signal.aborted) return;
-        const time = Date.parse(snapshot.now);
-        const start = performance.now();
-        clearInterval(tick);
-        setNow(time);
-        tick = setInterval(() => setNow(time + performance.now() - start), 1000);
-        setData({ ...snapshot, query });
-        setFailed(false);
-        if (snapshot.destinations.some(d => d.retrying || d.pending || d.inFlight)) delay = 1500;
-      } catch {
-        if (!controller.signal.aborted) setFailed(true);
-      } finally {
-        loading = false;
-        if (!controller.signal.aborted) timer = setTimeout(load, delay);
-      }
-    }
-    refresh.current = load;
-    load();
-    document.addEventListener("visibilitychange", load);
-    return () => {
-      controller.abort();
-      clearInterval(tick);
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", load);
-    };
-  }, [query, reset]);
-
-  return { data, now, failed, reload: () => refresh.current() };
+function inboxDelay(snapshot: Snapshot) {
+  return snapshot.destinations.some(d => d.retrying || d.pending || d.inFlight) ? 1500 : 5000;
 }
 
 function impact(dest: Destination) {
@@ -118,7 +70,7 @@ function DeliveryRow({ item, now, available }: { item: Delivery; now: number; av
   return (
     <li className={`delivery ${item.state}`}>
       <div className="identity">
-        <strong>{item.orderId ?? item.eventId}</strong>
+        <a href={`#event/${item.receiptId}/${item.receiver}`} aria-label={`View ${item.orderId ?? item.eventId} · ${labels[item.receiver]}`}>{item.orderId ?? item.eventId}</a>
         <span>{item.orderId ? item.eventId : "No order ID"}</span>
       </div>
       <div>
@@ -155,7 +107,7 @@ function DeliveryRow({ item, now, available }: { item: Delivery; now: number; av
 
 const defaults = { receiver: "", state: "", q: "", page: 1 };
 
-export function Inbox({ reset }: { reset: () => void }) {
+export function Inbox({ reset, eventPath }: { reset: () => void; eventPath: string }) {
   const [filters, setFilters] = useState(defaults);
   const [input, setInput] = useState("");
   const { receiver, state, page, q } = filters;
@@ -163,8 +115,8 @@ export function Inbox({ reset }: { reset: () => void }) {
   if (receiver) params.set("receiver", receiver);
   if (state) params.set("state", state);
   if (q) params.set("q", q);
-  const query = params.toString();
-  const { data, now, failed, reload } = useInbox(query, reset);
+  const query = eventPath ? "" : `/api/demo/inbox?${params}`;
+  const { data, now, failed, reload } = useLiveView(query, reset, inboxDelay);
   const updating = data?.query !== query;
   const heading = useRef<HTMLHeadingElement>(null);
 
@@ -186,6 +138,8 @@ export function Inbox({ reset }: { reset: () => void }) {
     setInput("");
     setFilters(defaults);
   }
+
+  if (eventPath) return <EventDetail key={eventPath} path={eventPath} reset={reset} />;
 
   const available = data?.worker === "ok" && !failed;
   const total = data?.total ?? 0;

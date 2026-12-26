@@ -20,6 +20,7 @@ function showLab() {
 
 export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
   const [demo, setDemo] = useState<Demo | null>(null);
+  const [eventPath, setEventPath] = useState("");
   const [lab, setLab] = useState(false);
   const [busy, setBusy] = useState(hasCookie);
   const [key, setKey] = useState("");
@@ -29,9 +30,10 @@ export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
   useEffect(() => {
     function navigate() {
       setLab(showLab());
+      setEventPath(window.location.hash.match(/^#event\/(.*)$/)?.[1] || "");
       window.scrollTo(0, 0);
     }
-    setLab(showLab());
+    navigate();
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
@@ -143,13 +145,13 @@ export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
         </svg>Aplogs</strong>
         {demo ? (
           <nav aria-label="Workspace">
-            <a href="#inbox" aria-current={lab ? undefined : "page"}>Inbox</a>
-            <a href="#lab" aria-current={lab ? "page" : undefined}>Demo lab</a>
+            <a href="#inbox" aria-current={lab || eventPath.endsWith("/lab") ? undefined : "page"}>Inbox</a>
+            <a href="#lab" aria-current={lab || eventPath.endsWith("/lab") ? "page" : undefined}>Demo lab</a>
           </nav>
         ) : <span>Webhook delivery and recovery</span>}
         {demo && <span className="source-name">{demo.source.name}</span>}
       </header>
-      {demo && !lab && <Inbox key={demo.source.id} reset={reset} />}
+      {demo && !lab && <Inbox key={demo.source.id} reset={reset} eventPath={eventPath} />}
       <div className="demo" hidden={!!demo && !lab}>
         <section aria-busy={busy}>
           {demo ? (

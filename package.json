@@ -23,6 +23,7 @@
     "test:isolation": "npm run build && node --env-file-if-exists=.env.local --test tests/isolation.http.ts",
     "test:lab": "npm run build && node --env-file-if-exists=.env.local --test tests/lab.http.ts",
     "test:inbox": "npm run build && node --env-file-if-exists=.env.local --test tests/inbox.http.ts",
+    "test:event": "npm run build && node --env-file-if-exists=.env.local --test tests/event.http.ts",
     "check": "npm run lint && npm run typecheck && npm test"
   },
   "dependencies": {

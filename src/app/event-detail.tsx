@@ -1,0 +1,200 @@
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { type Delivery, responseLabel, retryTime, type Snapshot, states } from "./inbox-data.ts";
+import { formatPayload } from "./payload.ts";
+import { labels } from "./receiver-controls.tsx";
+import { useLiveView } from "./use-live-view.ts";
+
+interface Attempt extends Pick<Delivery, "outcome" | "status" | "error" | "durationMs" | "nextAttemptAt"> {
+  generation: number;
+  number: number;
+  startedAt: string;
+  finishedAt: string | null;
+  preview: string | null;
+}
+
+interface Timeline extends Pick<Delivery, "receiver" | "state" | "nextAttemptAt" | "leaseExpiresAt"> {
+  generation: number;
+  attempts: Attempt[];
+}
+
+export interface EventView extends Pick<Delivery, "receiptId" | "eventId" | "orderId" | "receivedAt"> {
+  now: string;
+  worker: Snapshot["worker"];
+  source: string;
+  bytes: number;
+  headers: Record<string, string>;
+  payload: string;
+  redacted: boolean;
+  destinations: Timeline[];
+}
+
+function eventDelay(view: EventView) {
+  return view.destinations.some(d => d.state !== "failed" && d.state !== "acknowledged") ? 1500 : null;
+}
+
+function Timestamp({ at }: { at: string }) {
+  const date = new Date(at);
+  return <time dateTime={at} title={date.toISOString()}>{date.toLocaleString(undefined, {
+    month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
+  })}</time>;
+}
+
+function History({ route, now, active }: { route: Timeline; now: number; active: boolean }) {
+  const { receiver, attempts, state, nextAttemptAt, leaseExpiresAt } = route;
+  return (
+    <section className={`history ${state}`} aria-label={labels[receiver]}>
+      <div className="event-row">
+        <h3>{labels[receiver]}</h3>
+        <strong className="state">{states[state]}</strong>
+      </div>
+      {state === "retrying" && nextAttemptAt && (
+        <p>Next attempt <Timestamp at={nextAttemptAt} /> · {retryTime(nextAttemptAt, now)}</p>
+      )}
+      {state === "pending" && <p>Waiting for the first attempt</p>}
+      {state === "in_flight" && leaseExpiresAt && <p>{Date.parse(leaseExpiresAt) <= now ? "Awaiting lease recovery" : "Lease expires"} <Timestamp at={leaseExpiresAt} /></p>}
+      {state === "failed" && <p>Automatic retries stopped · <a href={`#${receiver}`}>Check receiver</a></p>}
+      {!active && nextAttemptAt && <p>Worker unavailable</p>}
+      <ol>
+        {attempts.map((a, index) => (
+          <li key={`${a.generation}/${a.number}`} className={a.outcome ?? "sending"}>
+            <div className="event-row">
+              <strong>{route.generation > 0 && `Run ${a.generation + 1} · `}Attempt {a.number}</strong>
+              <b>{responseLabel({ ...a, state })}</b>
+              <span>{a.durationMs !== null ? `${a.durationMs} ms` : a.finishedAt ? "Duration unknown" : "In progress"}</span>
+            </div>
+            <Timestamp at={a.startedAt} />
+            {a.error && <div><code>{a.error}</code>{a.outcome === "unknown" && " · Outcome unknown"}</div>}
+            {a.nextAttemptAt && (index > 0 || state !== "retrying") && <div>Retry scheduled for <Timestamp at={a.nextAttemptAt} /></div>}
+            {a.preview ? (
+              <details>
+                <summary>Response preview</summary>
+                <pre>{a.preview}</pre>
+              </details>
+            ) : a.finishedAt && <div>No response body captured</div>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+const Payload = memo(function Payload({ body, bytes, redacted }: { body: string; bytes: number; redacted: boolean }) {
+  const formatted = useMemo(() => formatPayload(body), [body]);
+  const [original, setOriginal] = useState(false);
+  const [wrap, setWrap] = useState(true);
+  const [find, setFind] = useState("");
+  const [match, setMatch] = useState(0);
+  const [feedback, setFeedback] = useState("");
+  const highlight = useRef<HTMLElement>(null);
+  const pane = useRef<HTMLPreElement>(null);
+  const value = original || !formatted ? body : formatted;
+  const matches = useMemo(() => {
+    if (!find) return [];
+    const literal = find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return Array.from(value.matchAll(new RegExp(literal, "gi")), m => m.index);
+  }, [find, value]);
+  const offset = matches[match];
+
+  useEffect(() => {
+    if (offset !== undefined) highlight.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    else pane.current?.scrollTo(0, 0);
+  }, [offset]);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setFeedback("Copied");
+    } catch {
+      const range = document.createRange();
+      if (pane.current) range.selectNodeContents(pane.current);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+      setFeedback("Text selected. Use your device’s copy command.");
+    }
+  }
+
+  function move(step: number) {
+    if (matches.length) setMatch((match + step + matches.length) % matches.length);
+  }
+
+  return (
+    <section id="payload" tabIndex={-1} className="inspector" aria-label="Payload inspector">
+      <div className="event-row">
+        <h2>Payload</h2>
+        <span>{bytes.toLocaleString()} bytes</span>
+        <button type="button" onClick={copy}>Copy JSON</button>
+      </div>
+      {redacted && <p>Credential fields masked in both views and copies.</p>}
+      {!formatted && <p>Deeply nested JSON shown as received.</p>}
+      <div className="event-row modes">
+        {formatted && ["Formatted", redacted ? "Raw" : "Original"].map((name, i) => (
+          <button type="button" key={name} aria-pressed={original === Boolean(i)}
+            onClick={() => { setOriginal(Boolean(i)); setMatch(0); setFeedback(""); }}>{name}</button>
+        ))}
+        <label><input type="checkbox" checked={wrap} onChange={e => setWrap(e.target.checked)} /> Wrap lines</label>
+      </div>
+      <div className="event-row find">
+        <input type="search" aria-label="Find in payload" placeholder="Find in payload" maxLength={512} value={find}
+          onChange={e => { setFind(e.target.value); setMatch(0); }}
+          onKeyDown={e => { if (e.key === "Enter") move(e.shiftKey ? -1 : 1); }} />
+        <span role="status">{find && (matches.length ? `${match + 1} of ${matches.length}` : "No matches")}</span>
+        <button type="button" aria-label="Previous match" disabled={matches.length < 2} onClick={() => move(-1)}>↑</button>
+        <button type="button" aria-label="Next match" disabled={matches.length < 2} onClick={() => move(1)}>↓</button>
+      </div>
+      {feedback && <p role="status">{feedback}</p>}
+      <pre ref={pane} className={wrap ? "wrapped" : ""}><code>{offset === undefined ? value : (
+        <>{value.slice(0, offset)}<mark ref={highlight}>{value.slice(offset, offset + find.length)}</mark>{value.slice(offset + find.length)}</>
+      )}</code></pre>
+    </section>
+  );
+});
+
+export function EventDetail({ path, reset }: { path: string; reset: () => void }) {
+  const [id, from] = path.split("/");
+  const { data, failed, missing, now, reload } = useLiveView(`/api/demo/events/${encodeURIComponent(id)}`, reset, eventDelay);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
+  function showPayload() {
+    const inspector = document.getElementById("payload");
+    inspector?.focus({ preventScroll: true });
+    inspector?.scrollIntoView({ block: "start" });
+  }
+  const lab = from === "lab";
+  return (
+    <section className="inbox event-detail">
+      <div className="event-row">
+        <a href={lab ? "#lab" : "#inbox"}>← Back to {lab ? "demo lab" : "inbox"}</a>
+        <button type="button" onClick={reload}>Refresh</button>
+      </div>
+      <h1 tabIndex={-1} ref={heading}>{data?.orderId ?? data?.eventId ?? "Event detail"}</h1>
+      {missing ? <p role="alert">This event is unavailable in this demo.</p> :
+        failed ? <p role="alert">Could not refresh this event. {data && "Showing the last successful refresh."}</p> :
+        !data && <p role="status">Loading event…</p>}
+      {data && (
+        <>
+          <p className="receipt-line">{data.source} · Received <Timestamp at={data.receivedAt} />{data.orderId && <> · <code>{data.eventId}</code></>}</p>
+          <div className="event-grid">
+            <div>
+              <div className="event-row">
+                <h2>Delivery history</h2>
+                <button className="jump" type="button" onClick={showPayload}>Payload ↓</button>
+              </div>
+              {data.destinations.length === 0 && <p>No destinations received this event.</p>}
+              {data.destinations.toSorted((a, b) => Number(b.receiver === from) - Number(a.receiver === from)).map(route => <History key={route.receiver} route={route} now={now} active={data.worker === "ok"} />)}
+            </div>
+            <div>
+              <Payload body={data.payload} bytes={data.bytes} redacted={data.redacted} />
+              <h2>Request details</h2>
+              <dl>
+                <dt>Receipt ID</dt><dd>{data.receiptId}</dd>
+                <dt>X-Event-Id</dt><dd>{data.eventId}</dd>
+                {Object.entries(data.headers).map(([name, value]) =>
+                  <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+              </dl>
+            </div>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}

@@ -25,6 +25,7 @@ export interface Destination {
 
 export interface Delivery {
   id: string;
+  receiptId: string;
   eventId: string;
   orderId: string | null;
   receiver: Receiver;
@@ -63,7 +64,7 @@ export function retryTime(at: string, now: number) {
   return remaining > 0 ? `Retry in ${interval(remaining)}` : "Retry due";
 }
 
-export function responseLabel(row: Delivery) {
+export function responseLabel(row: Pick<Delivery, "status" | "error" | "outcome" | "state">) {
   if (row.status !== null) return `HTTP ${row.status}`;
   if (row.error === "lease_expired") return "Lease expired";
   if (row.error === "deadline_exceeded") return "Timed out";

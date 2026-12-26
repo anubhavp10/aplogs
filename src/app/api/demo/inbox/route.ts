@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
         ORDER BY priority, next_attempt_at, updated_at DESC, id
         LIMIT $5 OFFSET $6
       ), results AS (
-        SELECT i.id, i.priority, i.receiver, i.state, i.order_id AS "orderId", i.source_event_id AS "eventId",
+        SELECT i.id, i.event_id AS "receiptId", i.priority, i.receiver, i.state, i.order_id AS "orderId", i.source_event_id AS "eventId",
                i.received_at AS "receivedAt", i.updated_at AS "updatedAt", i.next_attempt_at AS "nextAttemptAt",
                i.lease_expires_at AS "leaseExpiresAt", a.attempt_number AS attempt, a.outcome,
                a.http_status AS status, a.error_code AS error, a.duration_ms AS "durationMs",

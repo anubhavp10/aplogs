@@ -59,7 +59,7 @@ export function EventControls({ sourceId }: { sourceId: string }) {
                     <strong>{row.orderId}</strong>
                     <span>{row.status ? `HTTP ${row.status}` : "No reply"}</span>
                     <code>Event {row.eventId}</code>
-                    <code>{row.receiptId ? `Receipt ${row.receiptId}` : "No receipt confirmed"}</code>
+                    {row.receiptId ? <a href={`#event/${row.receiptId}/lab`}><code>Receipt {row.receiptId}</code></a> : "No receipt confirmed"}
                   </li>
                 ))}
               </ol>
