@@ -29,6 +29,7 @@
     "test:reports": "npm run build && node --env-file-if-exists=.env.local --test tests/reports.http.ts",
     "test:fulfillment": "npm run build && node --env-file-if-exists=.env.local --test tests/fulfillment.http.ts",
     "test:resilience": "npm run build && node --env-file-if-exists=.env.local --test --test-concurrency=1 tests/worker.test.ts tests/resilience.http.ts tests/fulfillment.http.ts tests/recovery.http.ts tests/bulk.http.ts",
+    "test:demo": "npm run build && node --env-file-if-exists=.env.local --test --test-concurrency=1 tests/demo-guards.http.ts tests/lab.http.ts tests/auth.test.ts tests/ingress.test.ts tests/ingress.http.ts tests/receivers.http.ts tests/event.http.ts tests/payload.test.ts tests/delivery.test.ts",
     "check": "npm run lint && npm run typecheck && npm test"
   },
   "dependencies": {

@@ -1,3 +1,5 @@
+import { maskIdentifiers } from "../../../../payload.ts";
+import { DemoLimit } from "../../../../../demo-limits.ts";
 import type { NextRequest } from "next/server";
 import { currentSession, isDemoMutation } from "../../../../../auth.ts";
 import { batchLimit, confirmRecovery, previewRecovery } from "../../../../../db/recovery.ts";
@@ -17,7 +19,9 @@ export async function POST(request: NextRequest, context: RouteContext<"/api/dem
     const receiver = request.nextUrl.searchParams.get("receiver");
     if (receiver !== "fulfillment" && receiver !== "audit_log") return invalid();
     if (action === "preview") {
-      return Response.json(await previewRecovery(session, receiver), { headers });
+      const preview = await previewRecovery(session, receiver);
+      preview.items.forEach(maskIdentifiers);
+      return Response.json(preview, { headers });
     }
     if (action !== "confirm") return invalid();
     const body = JSON.parse((await readBytes(request)).toString("utf8"));
@@ -34,7 +38,9 @@ export async function POST(request: NextRequest, context: RouteContext<"/api/dem
     }
     return Response.json(result, { status: 202, headers });
   } catch (error) {
-    if (error instanceof SyntaxError || error instanceof IngressError) return invalid();
+    if (error instanceof DemoLimit) return error.response();
+    if (error instanceof IngressError) return Response.json({ error: error.message }, { status: error.status, headers });
+    if (error instanceof SyntaxError) return invalid();
     return Response.json({ error: "Recovery unavailable" }, { status: 503, headers });
   }
 }

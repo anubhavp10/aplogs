@@ -1,3 +1,5 @@
+import { maskIdentifiers } from "../../../payload.ts";
+import { DemoLimit } from "../../../../demo-limits.ts";
 import type { NextRequest } from "next/server";
 import { currentSession } from "../../../../auth.ts";
 import { database } from "../../../../database.ts";
@@ -77,8 +79,10 @@ export async function GET(request: NextRequest) {
     `, [session, receiver, state, search, pageSize, (page - 1) * pageSize]);
     const { now, heartbeat, destinations, total, deliveries } = snapshot;
     const worker = workerStatus(heartbeat ? now.getTime() - heartbeat.getTime() : null);
+    deliveries?.forEach(maskIdentifiers);
     return Response.json({ now, worker, heartbeat, destinations: destinations ?? [], total, deliveries: deliveries ?? [] }, { headers });
-  } catch {
+  } catch (cause) {
+    if (cause instanceof DemoLimit) return cause.response();
     return Response.json({ error: "Inbox unavailable" }, { status: 503, headers });
   }
 }

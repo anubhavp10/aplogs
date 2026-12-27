@@ -1,3 +1,5 @@
+import { maskIdentifiers } from "../../../payload.ts";
+import { DemoLimit } from "../../../../demo-limits.ts";
 import type { NextRequest } from "next/server";
 import { currentSession } from "../../../../auth.ts";
 import { database } from "../../../../database.ts";
@@ -93,8 +95,10 @@ export async function GET(request: NextRequest) {
     if (run && !view.reports) return unavailable();
     const { now, heartbeat, total, reports, items } = view;
     const worker = workerStatus(heartbeat ? now.getTime() - heartbeat.getTime() : null);
+    items?.forEach(maskIdentifiers);
     return Response.json({ now, worker, total, reports: reports ?? [], ...(run && { items }) }, { headers });
-  } catch {
+  } catch (cause) {
+    if (cause instanceof DemoLimit) return cause.response();
     return Response.json({ error: "Reports unavailable" }, { status: 503, headers });
   }
 }

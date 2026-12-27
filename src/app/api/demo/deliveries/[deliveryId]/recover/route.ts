@@ -1,3 +1,4 @@
+import { DemoLimit } from "../../../../../../demo-limits.ts";
 import type { NextRequest } from "next/server";
 import { currentSession, isDemoMutation } from "../../../../../../auth.ts";
 import { recoverDelivery } from "../../../../../../db/recovery.ts";
@@ -20,7 +21,8 @@ export async function POST(request: NextRequest, context: RouteContext<"/api/dem
     if (result === "missing") return Response.json({ error: "Delivery unavailable" }, { status: 404, headers });
     if (result === "conflict") return Response.json({ error: "Review the latest delivery" }, { status: 409, headers });
     return Response.json(result, { status: 202, headers });
-  } catch {
+  } catch (cause) {
+    if (cause instanceof DemoLimit) return cause.response();
     return Response.json({ error: "Recovery unavailable" }, { status: 503, headers });
   }
 }

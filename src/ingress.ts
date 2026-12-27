@@ -1,3 +1,4 @@
+import { reserveEvent } from "./demo-limits.ts";
 import type { Pool, PoolClient } from "pg";
 import type { SourceScope } from "./auth.ts";
 import { database, transaction } from "./database.ts";
@@ -58,6 +59,7 @@ export async function acceptWebhook(source: SourceScope, webhook: Webhook) {
     let receiptId: string;
     const created = inserted.rowCount === 1;
     if (created) {
+      await reserveEvent(client, sessionId, body.byteLength);
       receiptId = inserted.rows[0].id;
       const queued = await client.query(`
         INSERT INTO deliveries (session_id, event_id, destination_id)

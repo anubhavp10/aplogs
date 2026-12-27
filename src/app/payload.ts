@@ -1,12 +1,17 @@
-const credential = /authorization|cookie|password|passwd|secret|token|apikey|privatekey|signature|credential/i;
+const credential = /^auth$|authorization|cookie|password|passwd|passphrase|secret|token|apikey|privatekey|signature|credential/i;
 const hidden = "[redacted]";
 
 export function maskCredentials(text: string) {
   return text
     .replace(/ap[ks]_[\w-]{43}/g, hidden)
     .replace(/\b(?:Bearer|Basic)\s+[\w./+=~-]+/gi, hidden)
-    .replace(/((?:authorization|cookie|password|passwd|secret|token|signature|credential|api[_-]?key)["']?\s*[:=]\s*)("[^"]*"?|[^\s,}]+)/gi,
+    .replace(/((?:authorization|cookie|private[_-]?key|password|passwd|passphrase|secret|token|signature|credential|api[_-]?key)["']?\s*[:=]\s*)("[^"]*"?|[^\s,}]+)/gi,
       (_, prefix, value) => prefix + (value.startsWith('"') ? JSON.stringify(hidden) : hidden));
+}
+
+export function maskIdentifiers(row: { eventId: string; orderId: string | null }) {
+  row.eventId = maskCredentials(row.eventId);
+  if (row.orderId) row.orderId = maskCredentials(row.orderId);
 }
 
 // Ingress already validated the JSON. Only decode individual strings so duplicate keys and large integers survive.

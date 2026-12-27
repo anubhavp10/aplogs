@@ -8,11 +8,13 @@ import type { TestContext } from "node:test";
 import { Pool } from "pg";
 import { migrate } from "../src/db/migrate.ts";
 
-async function startServer(t: TestContext, url: URL) {
+type LogObserver = (chunk: string) => void;
+
+async function startServer(t: TestContext, url: URL, observe?: LogObserver) {
   const cli = createRequire(import.meta.url).resolve("next/dist/bin/next");
   const server = spawn(process.execPath, [cli, "start", "-H", "127.0.0.1", "-p", "0"], {
     env: { ...process.env, NODE_ENV: "production", DATABASE_URL: url.href, NEXT_TELEMETRY_DISABLED: "1" },
-    stdio: ["ignore", "pipe", "inherit"],
+    stdio: ["ignore", "pipe", observe ? "pipe" : "inherit"],
   });
   t.after(async () => {
     if (server.exitCode === null && server.signalCode === null) {
@@ -22,6 +24,11 @@ async function startServer(t: TestContext, url: URL) {
     }
   });
 
+  assert(server.stdout);
+  if (observe) {
+    server.stdout.on("data", chunk => observe(chunk.toString()));
+    server.stderr?.on("data", chunk => observe(chunk.toString()));
+  }
   let origin = "";
   for await (const line of createInterface({ input: server.stdout })) {
     const address = line.match(/http:\/\/127\.0\.0\.1:\d+/);
@@ -31,7 +38,7 @@ async function startServer(t: TestContext, url: URL) {
   throw new Error("Next.js exited before the HTTP test started");
 }
 
-export async function httpFixture(t: TestContext) {
+export async function httpFixture(t: TestContext, observe?: LogObserver) {
   assert(process.env.TEST_DATABASE_URL, "Set TEST_DATABASE_URL to a separate PostgreSQL test database");
   const url = new URL(process.env.TEST_DATABASE_URL);
   const schema = `aplogs_http_${randomUUID().replaceAll("-", "")}`;
@@ -47,7 +54,7 @@ export async function httpFixture(t: TestContext) {
   });
   assert.equal((await db.query("SELECT current_schema() AS name")).rows[0].name, schema);
   await migrate(db);
-  const origin = await startServer(t, url);
+  const origin = await startServer(t, url, observe);
   const { rows: [server] } = await db.query("SHOW server_version");
   t.diagnostic(`PostgreSQL ${server.server_version} with Node ${process.version} on loopback`);
   return { origin, db, url };
@@ -103,10 +110,10 @@ export async function sender(origin: string) {
     assert.equal(result.status, 200);
     return result.json();
   }
-  return { sourceId: source.id, cookie, send, lookup, setMode };
+  return { sourceId: source.id, cookie, authorization, send, lookup, setMode };
 }
 
-export async function workerFixture(t: TestContext) {
+export async function workerFixture(t: TestContext, observe?: LogObserver) {
   let worker: ReturnType<typeof fork> | undefined;
   // Cleanup runs in registration order. Stop polling before the fixture drops its schema.
   async function stopWorker() {
@@ -117,15 +124,19 @@ export async function workerFixture(t: TestContext) {
     }
   }
   t.after(stopWorker);
-  const { origin, db, url } = await httpFixture(t);
+  const { origin, db, url } = await httpFixture(t, observe);
   function startWorker(profile: string) {
     worker = fork(new URL("../src/worker.ts", import.meta.url), {
       env: {
         ...process.env, DATABASE_URL: url.href, NODE_ENV: "production", RECEIVER_ORIGIN: origin,
         RETRY_PROFILE: profile, WORKER_HEARTBEAT_MS: "1000",
       },
-      execArgv: [], stdio: ["ignore", "ignore", "inherit", "ipc"],
+      execArgv: [], stdio: ["ignore", observe ? "pipe" : "ignore", observe ? "pipe" : "inherit", "ipc"],
     });
+    if (observe) {
+      worker.stdout?.on("data", chunk => observe(chunk.toString()));
+      worker.stderr?.on("data", chunk => observe(chunk.toString()));
+    }
     return worker;
   }
 

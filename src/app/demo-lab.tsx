@@ -49,7 +49,8 @@ export function EventControls({ sourceId }: { sourceId: string }) {
           {!sending && unresolved.length > 0 && (
             <div className="send-error">
               <p>{unresolved.length} unconfirmed. {unresolved.some(r => r.status === 401)
-                ? "Reload to check your demo session." : "Retry with the same IDs to avoid duplicates."}</p>
+                ? "Reload to check your demo session." : unresolved.some(r => r.status === 429)
+                ? "Demo limit reached. Wait a minute before retrying. If storage is full, use your existing receipts." : "Retry with the same IDs to avoid duplicates."}</p>
               <button type="button" onClick={() => send(unresolved, accepted)}>Retry unconfirmed</button>
             </div>
           )}

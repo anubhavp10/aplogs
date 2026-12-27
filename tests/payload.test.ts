@@ -37,3 +37,8 @@ test("mask credentials in JSON and incomplete response previews", () => {
   assert.equal(maskPreview('{"password":"private'), "[redacted]");
   assert.equal(maskPreview("<b>unavailable</b>"), "<b>unavailable</b>");
 });
+
+test("keep author names visible while masking authentication and passphrase fields", () => {
+  const payload = maskPayload('{"author":"Sam","auth":"canary","passphrase":"canary"}');
+  assert.deepEqual(JSON.parse(payload), { author: "Sam", auth: "[redacted]", passphrase: "[redacted]" });
+});

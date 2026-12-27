@@ -70,6 +70,7 @@ export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
     setMessage("");
     try {
       const response = await fetch("/api/demo/session", demoPost);
+      if (response.status === 429) return setMessage("Demo sessions are busy. Try again in one minute.");
       if (!response.ok) throw new Error();
       setDemo(await response.json());
     } catch {
@@ -94,6 +95,7 @@ export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
     setKey("");
     try {
       const response = await fetch(`/api/demo/sources/${demo.source.id}/key`, demoPost);
+      if (response.status === 429) return setMessage("Too many changes. Try again in one minute.");
       if (response.status === 401 || response.status === 404) return reset();
       if (!response.ok) throw new Error();
       setKey((await response.json()).key);

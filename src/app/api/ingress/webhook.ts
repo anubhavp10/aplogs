@@ -1,3 +1,4 @@
+import { maskCredentials } from "../../payload.ts";
 import { IngressError, type Webhook } from "../../../ingress.ts";
 
 const bodyLimit = 256 * 1024;
@@ -71,6 +72,7 @@ export async function readWebhook(request: Request): Promise<Webhook> {
     throw new IngressError(431, "Request metadata too large");
   }
 
+  if (agent) headers["user-agent"] = maskCredentials(agent);
   const body = await readBytes(request);
   return { eventId, body, headers, orderId: parseOrderId(body) };
 }

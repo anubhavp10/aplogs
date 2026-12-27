@@ -1,3 +1,4 @@
+import { reserveRequest } from "./demo-limits.ts";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { NextRequest } from "next/server";
 import { database, transaction } from "./database.ts";
@@ -32,13 +33,17 @@ export async function currentSession(request: NextRequest): Promise<string | nul
     "SELECT id FROM demo_sessions WHERE token_hash = $1 AND expires_at > clock_timestamp()",
     [digest(token)],
   );
-  return rows[0]?.id ?? null;
+  const session = rows[0]?.id;
+  if (session) await reserveRequest(request.method === "GET" ? "read" : "control", session);
+  return session ?? null;
 }
 
 export async function createSession() {
   const id = randomUUID();
   const token = `aps_${randomBytes(32).toString("base64url")}`;
   return transaction(async (client) => {
+    await reserveRequest("creation", "public", client);
+    await client.query("DELETE FROM demo_request_windows WHERE resets_at <= statement_timestamp()");
     await client.query(`
       INSERT INTO demo_sessions (id, token_hash, expires_at)
       VALUES ($1, $2, clock_timestamp() + $3 * interval '1 second')
@@ -81,5 +86,6 @@ export async function authenticateSource(request: NextRequest, sourceId: string)
       AND ($3::bytea IS NULL OR d.token_hash = $3)
   `, [sourceId, bearer ? digest(bearer[1]) : null, token === undefined ? null : digest(token)]);
   const source = rows[0];
+  if (source) await reserveRequest(request.method === "POST" ? "ingress" : "read", source.session_id);
   return source ? { sessionId: source.session_id, sourceId: source.id } : null;
 }

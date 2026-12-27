@@ -1,3 +1,4 @@
+import { DemoLimit } from "../../../../../demo-limits.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import type { NextRequest } from "next/server";
 import { currentSession, isDemoMutation } from "../../../../../auth.ts";
@@ -32,7 +33,8 @@ export async function PATCH(request: NextRequest, context: Context) {
     `, [session, receiver, mode]);
     if (!result.rowCount) return error(404, "Receiver unavailable");
     return Response.json({ receiver, mode }, { headers });
-  } catch {
+  } catch (cause) {
+    if (cause instanceof DemoLimit) return cause.response();
     return error(503, "Could not save receiver mode");
   }
 }
@@ -85,6 +87,7 @@ export async function POST(request: NextRequest, context: Context) {
     if (mode !== "slow" && mode !== "healthy") return error(503, "Unsupported receiver mode");
     return Response.json({ receiver, mode }, { headers });
   } catch (cause) {
+    if (cause instanceof DemoLimit) return cause.response();
     if (cause instanceof IngressError) return error(cause.status, cause.message);
     return error(503, "Receiver unavailable");
   }

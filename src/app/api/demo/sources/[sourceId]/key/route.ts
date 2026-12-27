@@ -1,3 +1,4 @@
+import { DemoLimit } from "../../../../../../demo-limits.ts";
 import type { NextRequest } from "next/server";
 import { currentSession, isDemoMutation, issueSourceKey } from "../../../../../../auth.ts";
 
@@ -11,7 +12,8 @@ export async function POST(request: NextRequest, context: RouteContext<"/api/dem
     const key = await issueSourceKey(sessionId, sourceId);
     if (!key) return Response.json({ error: "Source unavailable" }, { status: 404, headers });
     return Response.json({ key }, { headers });
-  } catch {
+  } catch (cause) {
+    if (cause instanceof DemoLimit) return cause.response();
     return Response.json({ error: "Demo unavailable" }, { status: 503, headers });
   }
 }

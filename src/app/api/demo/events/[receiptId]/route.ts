@@ -1,8 +1,9 @@
+import { DemoLimit } from "../../../../../demo-limits.ts";
 import type { NextRequest } from "next/server";
 import { currentSession } from "../../../../../auth.ts";
 import { database } from "../../../../../database.ts";
 import { workerStatus } from "../../../../../heartbeat.ts";
-import { maskCredentials, maskPayload, maskPreview } from "../../../../payload.ts";
+import { maskCredentials, maskIdentifiers, maskPayload, maskPreview } from "../../../../payload.ts";
 
 const headers = { "Cache-Control": "private, no-store", Vary: "Cookie" };
 const missing = () => Response.json({ error: "Event unavailable" }, { status: 404, headers });
@@ -55,8 +56,7 @@ export async function GET(request: NextRequest, context: RouteContext<"/api/demo
     `, [session, receiptId]);
     if (!event) return missing();
     const { heartbeat, now, body, ...details } = event;
-    details.eventId = maskCredentials(details.eventId);
-    if (details.orderId) details.orderId = maskCredentials(details.orderId);
+    maskIdentifiers(details);
     for (const key of Object.keys(details.headers)) details.headers[key] = maskCredentials(details.headers[key]);
     for (const destination of details.destinations) {
       for (const attempt of destination.attempts) {
@@ -66,7 +66,8 @@ export async function GET(request: NextRequest, context: RouteContext<"/api/demo
     const payload = maskPayload(body);
     const worker = workerStatus(heartbeat ? now.getTime() - heartbeat.getTime() : null);
     return Response.json({ ...details, now, worker, payload, redacted: payload !== body }, { headers });
-  } catch {
+  } catch (cause) {
+    if (cause instanceof DemoLimit) return cause.response();
     return Response.json({ error: "Event detail unavailable" }, { status: 503, headers });
   }
 }

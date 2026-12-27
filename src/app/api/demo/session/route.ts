@@ -1,3 +1,4 @@
+import { DemoLimit } from "../../../../demo-limits.ts";
 import { type NextRequest, NextResponse } from "next/server.js";
 import { cookieName, createSession, currentSession, isDemoMutation, sessionSeconds } from "../../../../auth.ts";
 import { database } from "../../../../database.ts";
@@ -39,7 +40,8 @@ async function sessionResponse(request: NextRequest, create: boolean) {
       });
     }
     return response;
-  } catch {
+  } catch (cause) {
+    if (cause instanceof DemoLimit) return cause.response();
     return Response.json({ error: "Demo unavailable" }, { status: 503, headers });
   }
 }
