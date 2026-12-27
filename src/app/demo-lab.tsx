@@ -16,6 +16,7 @@ export function EventControls({ sourceId }: { sourceId: string }) {
   const queued = accepted.reduce((sum, r) => sum + (r.deliveries ?? 0), 0);
 
   async function send(events: Sample[], previous: Submission[] = []) {
+    if (sending) return;
     const start = performance.now();
     const total = previous.length + events.length;
     const completed = [...previous];
@@ -32,8 +33,8 @@ export function EventControls({ sourceId }: { sourceId: string }) {
       <h2>Send test events</h2>
       <p>Each event sends a separate <code>payment.succeeded</code> request with its own order ID.</p>
       <div className="send-actions">
-        <button type="button" disabled={sending} onClick={() => send(samples(1))}>Send 1 event</button>
-        <button type="button" disabled={sending} onClick={() => send(samples(100))}>Send 100 events</button>
+        <button type="button" aria-disabled={sending} onClick={() => send(samples(1))}>Send 1 event</button>
+        <button type="button" aria-disabled={sending} onClick={() => send(samples(100))}>Send 100 events</button>
       </div>
       {run && (
         <div className="receipt">

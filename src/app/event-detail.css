@@ -92,6 +92,29 @@
   tab-size: 2;
 }
 .inspector pre.wrapped { white-space: pre-wrap; }
+.inspector .find-help { font-size: .82rem; color: var(--muted); margin: .4rem 0 .6rem; }
+.inspector pre { overscroll-behavior: contain; scrollbar-gutter: stable; }
+.inspector pre:focus-visible { outline-color: #1977bf; outline-offset: 3px; }
+.inspector :where(pre.wrapped) code { overflow-wrap: anywhere; }
+.inspector :where(.find) span { font-variant-numeric: tabular-nums; }
+.event-detail .event-row { min-width: 0; }
+@media (max-width: 54rem) {
+  .event-detail :is(.event-row, .modes) { row-gap: .5rem; }
+  .event-detail .jump { padding: .625rem .75rem; }
+  .inspector .find input[type="search"] { font-size: 1rem; }
+  .inspector .find button { min-width: 2.75rem; }
+  .inspector pre { max-height: min(52dvh, 28rem); padding: .75rem; }
+}
+@media (max-width: 32rem) {
+  .event-detail h1 { font-size: 1.6rem; }
+  .event-detail :is(.history, .inspector) { padding: .875rem; }
+  .inspector .find input { flex-basis: 100%; width: 100%; min-width: 0; }
+  .inspector :where(.find) span { margin-right: auto; }
+  .inspector .find button:last-child { margin-left: 0; }
+  .inspector .modes label { margin: 0; display: inline-flex; gap: .25rem; align-items: center; }
+  .inspector :is(.modes button, .find button) { min-height: 2.75rem; }
+  .history .event-row { align-items: baseline; }
+}
 .inspector mark { color: #211901; background: #ffe08c; }
 .event-detail dl { font-size: .9rem; }
 .event-detail dt { font-weight: 600; color: var(--ink); }
@@ -101,7 +124,7 @@
   .event-detail .jump { display: block; color: var(--sea); font-weight: 600; }
   .event-detail .inspector { scroll-margin-top: .75rem; }
   .event-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .inspector .modes button, .inspector label, .inspector .find button { min-height: 2.6rem; }
+  .inspector .modes button, .inspector label, .inspector .find button { min-height: 2.75rem; }
 }
 .history > button.recover { margin-top: .7rem; }
 .history button.recover {
@@ -151,4 +174,21 @@
 @media (max-width: 46rem) {
   .fulfillment-proof { grid-template-columns: 1fr; }
   .fulfillment-proof > div + div { border-left: 0; border-top: 1px solid #b9d7d2; }
+}
+
+.event-detail .long-id { margin-block: .375rem .8rem; }
+.event-detail .long-id summary {
+  display: list-item;
+  width: fit-content;
+  cursor: pointer;
+  color: var(--sea);
+  font-size: .925rem;
+  font-weight: 600;
+  padding-block: .55rem;
+}
+.event-detail .long-id code { display: block; overflow-wrap: anywhere; font-size: .875rem; }
+@media (max-width: 36rem) {
+  .inspector input[type="search"] { padding-inline: .5rem; }
+  .event-detail .inspector .event-row.find { column-gap: .5rem; }
+  .event-detail .inspector .event-row.find button { width: 2.75rem; }
 }

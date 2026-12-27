@@ -1,5 +1,6 @@
 "use client";
 
+import { PageJump } from "./page-jump.tsx";
 import { useEffect, useRef, useState } from "react";
 import {
   type Delivery, type Destination, interval, nextAction, pageSize, responseLabel, retryTime, type Snapshot, states,
@@ -126,9 +127,30 @@ export function Inbox({ reset, eventPath, reports }: { reset: () => void; eventP
   if (state) params.set("state", state);
   if (q) params.set("q", q);
   const query = eventPath || reports ? "" : `/api/demo/inbox?${params}`;
-  const { data, now, failed, reload } = useLiveView(query, reset, inboxDelay);
+  const { data, now, failed, retrying, reload } = useLiveView(query, reset, inboxDelay);
   const updating = data?.query !== query;
   const heading = useRef<HTMLHeadingElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const lastEvent = useRef("");
+  const results = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (eventPath) {
+      lastEvent.current = eventPath;
+      return;
+    }
+    if (!lastEvent.current || reports || updating) return;
+    const href = `#event/${lastEvent.current}`;
+    const link = Array.from(results.current?.querySelectorAll("a") ?? []).find(a => a.hash === href);
+    lastEvent.current = "";
+    (link ?? heading.current)?.focus();
+  }, [eventPath, reports, updating]);
+
+  function changePage(next: number) {
+    setFilters(old => ({ ...old, page: next }));
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: "start" });
+  }
 
   useEffect(() => {
     if (!data || updating || page === 1 || data.deliveries.length) return;
@@ -145,6 +167,7 @@ export function Inbox({ reset, eventPath, reports }: { reset: () => void; eventP
   }
 
   function clear() {
+    search.current?.focus();
     setInput("");
     setFilters(defaults);
   }
@@ -163,21 +186,24 @@ export function Inbox({ reset, eventPath, reports }: { reset: () => void; eventP
   return (
     <section className="inbox" aria-label="Delivery monitoring">
       <div className="title-row">
-        <h1>Incident inbox</h1>
+        <h1 tabIndex={-1}>Incident inbox</h1>
         <div className="tools">
           <div className={available ? "worker" : "worker warning"}>
             <strong>{failed ? "Status unavailable" : data ? health : "Checking worker…"}</strong>
             {heartbeat && <span>Last check-in {interval(now - Date.parse(heartbeat))} ago</span>}
           </div>
-          <button type="button" onClick={reload}>Refresh</button>
+          <button type="button" onClick={reload} aria-disabled={retrying}>{retrying ? "Refreshing…" : "Refresh"}</button>
         </div>
       </div>
       {review && <BulkRecovery receiver={review} available={available} reset={reset} close={() => {
         setReview(undefined);
         reload();
       }} />}
-      {failed && <p role="alert">Could not refresh the inbox. {data ? `Showing results from ${localTime(data.now)}. ` : ""}Check your connection and refresh.</p>}
-      {!failed && !data && <p role="status">Loading deliveries…</p>}
+      {failed && <p role="alert">Could not refresh the inbox. {!updating && data && `Showing results from ${localTime(data.now)}. `}{failed}</p>}
+      {!failed && !data && <div className="initial-load" role="status">
+        <strong>Loading deliveries…</strong>
+        <div aria-hidden="true" />
+      </div>}
       {data && (
         <>
           {!failed && !available && (
@@ -205,7 +231,7 @@ export function Inbox({ reset, eventPath, reports }: { reset: () => void; eventP
             <>
               <div className="tools filters">
                 <h2 ref={heading} tabIndex={-1}>Deliveries</h2>
-                <input type="search" aria-label="Search by order or event ID" placeholder="Order or event ID"
+                <input ref={search} type="search" aria-label="Search by order or event ID" placeholder="Order or event ID"
                   maxLength={255} value={input} onChange={e => setInput(e.target.value)} />
                 <select aria-label="Destination" value={receiver} onChange={e => filter({ receiver: e.target.value })}>
                   <option value="">All destinations</option>
@@ -215,27 +241,30 @@ export function Inbox({ reset, eventPath, reports }: { reset: () => void; eventP
                   <option value="">All states</option>
                   {Object.entries(states).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
-                {(receiver || state || input) && <button type="button" onClick={clear}>Clear</button>}
+                {(receiver || state || input) && <button type="button" className="clear-filters" onClick={clear}>Clear</button>}
               </div>
+              <PageJump page={page} total={total} label="Deliveries"
+                move={next => setFilters(old => ({ ...old, page: next }))} />
               {updating ? (
-                <p role="status">{failed ? "Refresh to apply these filters." : "Updating deliveries…"}</p>
+                <p role="status">{failed ? "The requested results are unavailable." : "Updating deliveries…"}</p>
               ) : data.deliveries.length ? (
-                <div className="delivery-list">
+                <div className="delivery-list" ref={results}>
                   <div className="delivery columns" aria-hidden="true">
                     <span>Order / Event</span><span>Destination</span><span>State</span><span>Last response</span><span>Next step</span>
                   </div>
                   <ul>{data.deliveries.map(item => <DeliveryRow key={item.id} item={item} now={now} available={available} />)}</ul>
                 </div>
               ) : (
-                <div className="no-events">
+                <div className="no-events" role="status">
                   <h3>No matching deliveries</h3>
+                  <p>Try a different ID or clear the filters.</p>
                   <button type="button" onClick={clear}>Show all deliveries</button>
                 </div>
               )}
-              <div className="pages" hidden={updating}>
-                <span role="status">{total && last > first ? `${first + 1}–${last} of ${total}` : `${total} deliveries`}</span>
-                <button type="button" disabled={page === 1} onClick={() => setFilters({ ...filters, page: page - 1 })}>Previous</button>
-                <button type="button" disabled={last >= total} onClick={() => setFilters({ ...filters, page: page + 1 })}>Next</button>
+              <div className="pages" hidden={updating || total === 0}>
+                <span role={total <= pageSize ? "status" : undefined}>{total && last > first ? `${first + 1}–${last} of ${total}` : `${total} deliveries`}</span>
+                <button type="button" disabled={page === 1} onClick={() => changePage(page - 1)}>Previous</button>
+                <button type="button" disabled={last >= total} onClick={() => changePage(page + 1)}>Next</button>
               </div>
             </>
           )}

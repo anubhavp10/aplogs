@@ -198,19 +198,36 @@ const Payload = memo(function Payload({ body, bytes, redacted }: { body: string;
   const [match, setMatch] = useState(0);
   const [feedback, setFeedback] = useState("");
   const highlight = useRef<HTMLElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   const pane = useRef<HTMLPreElement>(null);
   const value = original || !formatted ? body : formatted;
   const matches = useMemo(() => {
     if (!find) return [];
     const literal = find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return Array.from(value.matchAll(new RegExp(literal, "gi")), m => m.index);
+    const offsets: number[] = [];
+    for (const result of value.matchAll(new RegExp(literal, "gi"))) offsets.push(result.index);
+    return offsets;
   }, [find, value]);
   const offset = matches[match];
 
   useEffect(() => {
-    if (offset !== undefined) highlight.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    else pane.current?.scrollTo(0, 0);
-  }, [offset]);
+    const box = pane.current;
+    if (!box || !value.length) return;
+    const hit = offset === undefined ? undefined : highlight.current?.getClientRects()[0];
+    if (!hit) {
+      box.scrollTo(0, 0);
+      return;
+    }
+
+    // Scroll just the code pane so the keyboard and search controls stay in place.
+    const bounds = box.getBoundingClientRect();
+    if (hit.top < bounds.top || hit.bottom > bounds.top + box.clientHeight) {
+      box.scrollTop += hit.top - bounds.top - box.clientHeight / 3;
+    }
+    if (!wrap && (hit.left < bounds.left || hit.right > bounds.left + box.clientWidth)) {
+      box.scrollLeft += hit.left - bounds.left - 20;
+    }
+  }, [offset, wrap, value]);
 
   async function copy() {
     try {
@@ -237,7 +254,7 @@ const Payload = memo(function Payload({ body, bytes, redacted }: { body: string;
         <button type="button" onClick={copy}>Copy JSON</button>
       </div>
       {redacted && <p>Credential fields masked in both views and copies.</p>}
-      {!formatted && <p>Deeply nested JSON shown as received.</p>}
+      {!formatted && <p>Showing the original layout for this large or deeply nested payload.</p>}
       <div className="event-row modes">
         {formatted && ["Formatted", redacted ? "Raw" : "Original"].map((name, i) => (
           <button type="button" key={name} aria-pressed={original === Boolean(i)}
@@ -245,16 +262,22 @@ const Payload = memo(function Payload({ body, bytes, redacted }: { body: string;
         ))}
         <label><input type="checkbox" checked={wrap} onChange={e => setWrap(e.target.checked)} /> Wrap lines</label>
       </div>
+      <p className="find-help" id="find-help">Enter finds the next match. Shift + Enter goes back.</p>
       <div className="event-row find">
-        <input type="search" aria-label="Find in payload" placeholder="Find in payload" maxLength={512} value={find}
+        <input ref={search} type="search" aria-label="Find in payload" aria-describedby="find-help" placeholder="Find in payload" maxLength={512} value={find}
           onChange={e => { setFind(e.target.value); setMatch(0); }}
-          onKeyDown={e => { if (e.key === "Enter") move(e.shiftKey ? -1 : 1); }} />
+          onKeyDown={e => {
+            if (e.key === "Enter") move(e.shiftKey ? -1 : 1);
+          }} />
         <span role="status">{find && (matches.length ? `${match + 1} of ${matches.length}` : "No matches")}</span>
         <button type="button" aria-label="Previous match" disabled={matches.length < 2} onClick={() => move(-1)}>↑</button>
         <button type="button" aria-label="Next match" disabled={matches.length < 2} onClick={() => move(1)}>↓</button>
       </div>
       {feedback && <p role="status">{feedback}</p>}
-      <pre ref={pane} className={wrap ? "wrapped" : ""}><code>{offset === undefined ? value : (
+      <pre ref={pane} aria-describedby="find-help" className={wrap ? "wrapped" : ""}
+        onKeyDown={e => {
+          if (e.key === "Escape") search.current?.focus();
+        }}><code>{offset === undefined ? value : (
         <>{value.slice(0, offset)}<mark ref={highlight}>{value.slice(offset, offset + find.length)}</mark>{value.slice(offset + find.length)}</>
       )}</code></pre>
     </section>
@@ -264,7 +287,7 @@ const Payload = memo(function Payload({ body, bytes, redacted }: { body: string;
 export function EventDetail({ path, reset }: { path: string; reset: () => void }) {
   const [id, from, generation, attempt, run] = path.split("/");
   const anchor = attempt ? `attempt-${from}-${generation}-${attempt}` : "";
-  const { data, failed, missing, now, reload } = useLiveView(`/api/demo/events/${encodeURIComponent(id)}`, reset, eventDelay);
+  const { data, failed, missing, now, retrying, reload } = useLiveView(`/api/demo/events/${encodeURIComponent(id)}`, reset, eventDelay);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
   const receipt = data?.receiptId;
@@ -277,7 +300,7 @@ export function EventDetail({ path, reset }: { path: string; reset: () => void }
 
   function showPayload() {
     const inspector = document.getElementById("payload");
-    inspector?.focus({ preventScroll: true });
+    inspector?.querySelector<HTMLInputElement>("input[type=search]")?.focus({ preventScroll: true });
     inspector?.scrollIntoView({ block: "start" });
   }
   const lab = from === "lab";
@@ -286,15 +309,24 @@ export function EventDetail({ path, reset }: { path: string; reset: () => void }
       <div className="event-row">
         {run ? <a href={`#reports/${run}`}>← Back to recovery report</a> :
           <a href={lab ? "#lab" : "#inbox"}>← Back to {lab ? "demo lab" : "inbox"}</a>}
-        <button type="button" onClick={reload}>Refresh</button>
+        <button type="button" onClick={reload} aria-disabled={retrying}>{retrying ? "Refreshing…" : "Refresh"}</button>
       </div>
       <h1 tabIndex={-1} ref={heading}>{data?.orderId ?? data?.eventId ?? "Event detail"}</h1>
       {missing ? <p role="alert">This event is unavailable in this demo.</p> :
-        failed ? <p role="alert">Could not refresh this event. {data && "Showing the last successful refresh."}</p> :
+        failed ? <p role="alert">Could not refresh this event. {data && "Showing the last successful refresh."}{" "}{failed}</p> :
         !data && <p role="status">Loading event…</p>}
       {data && (
         <>
-          <p className="receipt-line">{data.source} · Stored <Timestamp at={data.receivedAt} />{data.orderId && <> · <code>{data.eventId}</code></>}</p>
+          <p className="receipt-line">
+            {data.source} · Stored <Timestamp at={data.receivedAt} />
+            {data.orderId && data.eventId.length <= 64 && <> · <code>{data.eventId}</code></>}
+          </p>
+          {data.orderId && data.eventId.length > 64 && (
+            <details className="long-id">
+              <summary>Full event ID</summary>
+              <code>{data.eventId}</code>
+            </details>
+          )}
           <FulfillmentProof event={data} />
           <div className="event-grid">
             <div>

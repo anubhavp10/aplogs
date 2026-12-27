@@ -1,3 +1,4 @@
+import { PageJump } from "./page-jump.tsx";
 import { useEffect, useRef, useState } from "react";
 import { type Delivery, pageSize, responseLabel, retryTime, type Snapshot, states } from "./inbox-data.ts";
 import { labels, type Receiver } from "./receiver-controls.tsx";
@@ -69,6 +70,7 @@ function Index({ data, page, move }: { data: ReportView; page: number; move: (pa
   );
   return (
     <>
+      <PageJump page={page} total={data.total} label="Reports" move={move} />
       <ul className="run-list">
         {data.reports.map(run => (
           <li key={run.runId}>
@@ -146,6 +148,13 @@ function Detail({ data, now }: { data: ReportView; now: number }) {
   const [filter, setFilter] = useState<Filter>("All");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  function changePage(next: number) {
+    setPage(next);
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: "start" });
+  }
   const term = search.trim().toLowerCase();
   const matches = items.filter(row => row.eventId.toLowerCase().includes(term) || row.orderId?.toLowerCase().includes(term));
   const filtered = matches.filter(row => filter === "All" || category(row) === filter);
@@ -172,7 +181,7 @@ function Detail({ data, now }: { data: ReportView; now: number }) {
       {!run.finishedAt && data.worker !== "ok" && <p role="alert">Worker check-in overdue. Recovery may be delayed.</p>}
       {unknown > 0 && <p className="run-risk">{unknown} {unknown === 1 ? "delivery has" : "deliveries have"} an attempt with an unknown outcome. Check for duplicate work.</p>}
       <div className="report-filters">
-        <h2>Selected deliveries</h2>
+        <h2 ref={heading} tabIndex={-1}>Selected deliveries</h2>
         <input type="search" placeholder="Order or event ID" aria-label="Find in this report"
           value={search} onChange={e => { setPage(1); setSearch(e.target.value); }} />
         <select aria-label="Recovery outcome" value={filter}
@@ -184,19 +193,20 @@ function Detail({ data, now }: { data: ReportView; now: number }) {
       </div>
       {filtered.length ? (
         <>
+          <PageJump page={current} total={filtered.length} label="Selected" move={setPage} />
           <ul className="run-lines">
             {filtered.slice(start, start + pageSize).map(row => <Evidence item={row} run={run} now={now} key={row.id} />)}
           </ul>
           <div className="pages">
             <span role="status">{start + 1}–{Math.min(start + pageSize, filtered.length)} of {filtered.length} selected</span>
-            <button type="button" disabled={current === 1} onClick={() => setPage(current - 1)}>Previous</button>
-            <button type="button" disabled={start + pageSize >= filtered.length} onClick={() => setPage(current + 1)}>Next</button>
+            <button type="button" disabled={current === 1} onClick={() => changePage(current - 1)}>Previous</button>
+            <button type="button" disabled={start + pageSize >= filtered.length} onClick={() => changePage(current + 1)}>Next</button>
           </div>
         </>
       ) : (
         <div className="no-events">
           <p>No deliveries match these filters.</p>
-          <button type="button" onClick={() => { setFilter("All"); setSearch(""); setPage(1); }}>Show all selected</button>
+          <button type="button" onClick={() => { setFilter("All"); setSearch(""); changePage(1); }}>Show all selected</button>
         </div>
       )}
     </>
@@ -206,7 +216,7 @@ function Detail({ data, now }: { data: ReportView; now: number }) {
 export function Reports({ run, reset }: { run?: string; reset: () => void }) {
   const [page, setPage] = useState(1);
   const endpoint = run ? `/api/demo/reports?run=${encodeURIComponent(run)}` : `/api/demo/reports?page=${page}`;
-  const { data, now, failed, missing, reload } = useLiveView(endpoint, reset, refreshDelay);
+  const { data, now, failed, missing, retrying, reload } = useLiveView(endpoint, reset, refreshDelay);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
   const current = data?.query === endpoint ? data : undefined;
@@ -215,17 +225,20 @@ export function Reports({ run, reset }: { run?: string; reset: () => void }) {
       {run && (
         <div className="report-actions">
           <a href="#reports">← All reports</a>
-          <button type="button" onClick={reload}>Refresh</button>
+          <button type="button" onClick={reload} aria-disabled={retrying}>{retrying ? "Refreshing…" : "Refresh"}</button>
         </div>
       )}
       <div className="title-row">
         <h1 tabIndex={-1} ref={heading}>{run && current ? `${labels[current.reports[0].receiver]} recovery` : "Recovery reports"}</h1>
-        {!run && <button type="button" onClick={reload}>Refresh</button>}
+        {!run && <button type="button" onClick={reload} aria-disabled={retrying}>{retrying ? "Refreshing…" : "Refresh"}</button>}
       </div>
       {missing ? <p role="alert">This report is unavailable in this demo.</p> :
-        failed ? <p role="alert">Could not refresh reports. {current && "Showing the last successful refresh."}</p> :
+        failed ? <p role="alert">Could not refresh reports. {current && "Showing the last successful refresh."}{" "}{failed}</p> :
         !current && <p role="status">Loading recovery reports…</p>}
-      {current && (run ? <Detail data={current} now={now} /> : <Index data={current} page={page} move={setPage} />)}
+      {current && (run ? <Detail data={current} now={now} /> : <Index data={current} page={page} move={next => {
+        setPage(next);
+        heading.current?.focus();
+      }} />)}
     </section>
   );
 }

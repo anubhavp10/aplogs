@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Delivery, responseLabel } from "./inbox-data.ts";
 import { labels, modeLabels, type Mode, type Receiver } from "./receiver-controls.tsx";
 
@@ -35,7 +35,7 @@ export function BulkRecovery({ receiver, available, close, reset }: Props) {
   const [error, setError] = useState("");
   const loading = useRef<AbortController | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
@@ -103,6 +103,10 @@ function Selection({ preview, close, reset, refresh, available }: Omit<Props, "r
   const submitting = useRef(false);
   const [verified, setVerified] = useState(false);
   const panel = useRef<HTMLHeadingElement>(null);
+
+  useLayoutEffect(() => {
+    panel.current?.focus();
+  }, []);
   const chosen = items.filter(item => selected.has(item.id));
   const orders = new Set(chosen.flatMap(item => item.orderId === null ? [] : [item.orderId])).size;
   const missing = chosen.filter(item => item.orderId === null).length;
@@ -228,7 +232,7 @@ function Selection({ preview, close, reset, refresh, available }: Omit<Props, "r
           <button type="button" disabled={busy} onClick={close}>Cancel</button>
           {outdated ? <button type="button" className="primary" onClick={refresh}>New preview</button> : (
             <>
-              {review && !problem && <button type="button" disabled={busy} onClick={() => { setReview(false); setVerified(false); }}>Edit selection</button>}
+              {review && !problem && <button type="button" disabled={busy} onClick={() => { setReview(false); setVerified(false); panel.current?.focus(); }}>Edit selection</button>}
               {review ? (
                 <button type="button" className="primary" disabled={busy || !verified} onClick={confirm}>
                   {busy ? "Queuing…" : problem ? "Retry confirmation" : `Retry ${scope}`}

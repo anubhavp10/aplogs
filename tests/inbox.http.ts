@@ -160,19 +160,29 @@ test("incident inbox over real ingress, PostgreSQL and the worker", { timeout: 6
   });
 
   await t.test("bounded pages cover a burst exactly once and leave session totals intact", async () => {
-    const requests = await Promise.all(Array.from({ length: 100 }, (_, i) => store.send(`burst-${i}`, "{}")));
-    assert(requests.every(r => r.status === 202));
+    const count = 242;
+    for (let start = 0; start < count; start += 50) {
+      const requests = Array.from({ length: Math.min(50, count - start) }, (_, i) =>
+        store.send(`burst-${start + i}`, JSON.stringify({ order_id: `mobile-${start + i}` })));
+      const sent = await Promise.all(requests);
+      assert(sent.every(r => r.status === 202));
+    }
+    const total = count * 2;
+    const pages = Math.ceil(total / pageSize);
     const ids = new Set<string>();
-    for (let i = 0; i < 200 / pageSize; i++) {
+    for (let i = 0; i < pages; i++) {
       const page = await read(`q=burst-&page=${i + 1}`);
-      assert.equal(page.total, 200);
-      assert.equal(page.deliveries.length, pageSize);
+      assert.equal(page.total, total);
+      assert.equal(page.deliveries.length, Math.min(pageSize, total - i * pageSize));
       assert(page.deliveries.every(d => d.state === "pending"));
       for (const row of page.deliveries) ids.add(row.id);
     }
-    assert.equal(ids.size, 200);
-    assert.equal((await read()).total, 210);
-    t.diagnostic(`${ids.size} unique delivery IDs across ${200 / pageSize} pages, zero gaps or duplicates`);
+    assert.equal(ids.size, total);
+    assert.equal((await read()).total, total + 10);
+    assert.equal((await read(`q=burst-&page=${pages + 1}`)).deliveries.length, 0);
+    assert.equal((await read("q=mobile-241")).total, 2);
+    assert.equal((await read("q=not-in-this-batch")).total, 0);
+    t.diagnostic(`${ids.size} unique delivery IDs across ${pages} pages, zero gaps or duplicates`);
     await db.query("UPDATE demo_sessions SET expires_at = clock_timestamp() WHERE id = (SELECT session_id FROM sources WHERE id = $1)", [store.sourceId]);
     await read("", store.cookie, 401);
   });

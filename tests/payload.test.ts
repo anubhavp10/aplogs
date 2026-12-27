@@ -42,3 +42,19 @@ test("keep author names visible while masking authentication and passphrase fiel
   const payload = maskPayload('{"author":"Sam","auth":"canary","passphrase":"canary"}');
   assert.deepEqual(JSON.parse(payload), { author: "Sam", auth: "[redacted]", passphrase: "[redacted]" });
 });
+
+test("limit indentation growth while keeping a maximum size unbroken value searchable", () => {
+  const nested = "[".repeat(32) + Array(9000).fill("0").join(",") + "]".repeat(32);
+  assert.equal(formatPayload(nested), null);
+  const input = JSON.stringify({ start: "needle", text: "", end: "needle", password: "test-only" });
+  const body = input.replace('"text":""', `"text":"${"x".repeat(262144 - Buffer.byteLength(input))}"`);
+  assert.equal(Buffer.byteLength(body), 262144);
+  const safe = maskPayload(body);
+  const formatted = formatPayload(safe);
+  assert(formatted);
+  for (const view of [safe, formatted]) {
+    assert.equal(view.match(/needle/g)?.length, 2);
+    assert(!view.includes("test-only"));
+    assert.deepEqual(JSON.parse(view), JSON.parse(safe));
+  }
+});

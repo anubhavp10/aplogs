@@ -59,14 +59,19 @@ export function formatPayload(raw: string) {
   const parts: string[] = [];
   let depth = 0;
   let previous = "";
+  let size = 0;
   for (const [token] of raw.matchAll(tokens)) {
     const closes = token === "}" || token === "]";
     if (closes) depth--;
     if (depth > 48) return null;
     const opened = previous === "{" || previous === "[";
     if ((opened && !closes) || previous === "," || (closes && !opened)) {
+      size += 1 + depth * 2;
       parts.push("\n", "  ".repeat(depth));
     }
+    size += token === ":" ? 2 : token.length;
+    // Indentation can turn a small array into megabytes of whitespace.
+    if (size > 512 * 1024) return null;
     parts.push(token === ":" ? ": " : token);
     if (token === "{" || token === "[") depth++;
     previous = token;

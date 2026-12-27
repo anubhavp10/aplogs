@@ -22,6 +22,7 @@ export function ReceiverControls({ receiver, initial, reset }: Props) {
   const available = modes.filter(m => receiver === "fulfillment" || m !== "process_then_timeout");
 
   async function request(next?: Mode) {
+    if (pending) return;
     setPending(true);
     setMessage(next ? "Saving…" : "Testing…");
     try {
@@ -57,12 +58,12 @@ export function ReceiverControls({ receiver, initial, reset }: Props) {
           {available.map((option) => (
             <label key={option}>
               <input type="radio" name={receiver} value={option} checked={mode === option}
-                disabled={pending} onChange={() => request(option)} />
+                aria-disabled={pending} onChange={() => request(option)} />
               <span>{modeLabels[option]}</span>
             </label>
           ))}
         </div>
-        <button type="button" disabled={pending} aria-label={`Test ${name}`} onClick={() => request()}>Test</button>
+        <button type="button" aria-disabled={pending} aria-label={`Test ${name}`} onClick={() => request()}>Test</button>
       </div>
     </div>
   );

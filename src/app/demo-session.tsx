@@ -41,12 +41,15 @@ export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
   }, []);
 
   useEffect(() => {
-    if (!demo || !lab) return;
-    const receiver = window.location.hash.slice(1);
+    if (!demo || reports || eventPath || document.activeElement?.closest(".delivery-list")) return;
+    const receiver = lab ? window.location.hash.slice(1) : "";
     if (receiver === "fulfillment" || receiver === "audit_log") {
       document.getElementById(receiver)?.focus();
+    } else {
+      const title = document.querySelector<HTMLElement>(lab ? ".demo h1" : ".inbox h1");
+      title?.focus({ preventScroll: true });
     }
-  }, [demo, lab]);
+  }, [demo, lab, reports, eventPath]);
 
   useEffect(() => {
     if (!hasCookie) return;
@@ -163,7 +166,7 @@ export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
           {demo ? (
             <>
               <div className="lab-heading">
-                <h1>Demo lab</h1>
+                <h1 tabIndex={-1}>Demo lab</h1>
                 <span>{demo.source.name} · Expires {new Date(demo.expiresAt).toLocaleString()}</span>
               </div>
               <EventControls key={demo.source.id} sourceId={demo.source.id} />

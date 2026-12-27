@@ -59,7 +59,7 @@ body {
 }
 
 .demo button:hover { filter: brightness(.92); }
-.demo button:disabled { opacity: .65; cursor: wait; }
+.demo button:disabled, .demo button[aria-disabled="true"] { opacity: .65; cursor: wait; }
 .demo a { color: #08645a; }
 .demo :focus-visible { outline: 3px solid #1977bf; outline-offset: 3px; }
 
@@ -212,7 +212,7 @@ body {
 .switches input:checked + span { background: #08645a; color: white; }
 .switches input[value="failing"]:checked + span { background: #a03628; }
 .switches input[value="slow"]:checked + span { background: #855600; }
-.switches input:disabled { cursor: wait; }
+.switches input[aria-disabled="true"] { cursor: wait; }
 
 @media (max-width: 46rem) {
   .demo .receiver { align-items: stretch; flex-direction: column; }
@@ -226,4 +226,17 @@ body {
 @media (max-width: 22rem) {
   .switches { flex-wrap: wrap; }
   .demo .switches button:first-of-type { flex: 1; }
+}
+
+@media (max-width: 46rem) {
+  .demo .switches span { display: grid; place-items: center; min-height: 2.75rem; padding-block: .35rem; box-sizing: border-box; }
+  .demo :is(button, input:not([type="radio"])) { min-height: 2.75rem; }
+  .demo input:not([type="radio"]) { font-size: 1rem; }
+  .demo .receiver { min-width: 0; overflow-wrap: anywhere; }
+  .demo .receiver > div:first-child { flex-wrap: wrap; }
+  .demo .receiver [role="status"] { flex: 1 1 8rem; }
+}
+@media (max-width: 23rem) {
+  .demo section { padding-inline: .9rem; }
+  .demo .switches span { padding-inline: .3rem; }
 }

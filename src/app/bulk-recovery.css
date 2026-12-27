@@ -110,7 +110,7 @@ body:has(.bulk[open]) { overflow: hidden; }
   .bulk-response { text-align: left; margin: 0; font-size: .86rem; }
   .bulk-response time { display: inline; margin-left: .5rem; }
   .bulk input { grid-row: 1 / 3; }
-  .bulk button { min-height: 2.65rem; }
+  .inbox .bulk :is(button, label) { min-height: 2.75rem; }
   .bulk-actions .primary { flex: 1 0 100%; }
   .bulk p { font-size: .88rem; }
 }
@@ -118,3 +118,6 @@ body:has(.bulk[open]) { overflow: hidden; }
   .bulk[open] { display: block; }
   .bulk-scroll { max-height: none; }
 }
+
+.bulk { overscroll-behavior: contain; }
+.bulk :is(button, input) { scroll-margin-block: .5rem; }
