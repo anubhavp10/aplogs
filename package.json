@@ -28,6 +28,7 @@
     "test:bulk": "npm run build && node --env-file-if-exists=.env.local --test tests/bulk.http.ts",
     "test:reports": "npm run build && node --env-file-if-exists=.env.local --test tests/reports.http.ts",
     "test:fulfillment": "npm run build && node --env-file-if-exists=.env.local --test tests/fulfillment.http.ts",
+    "test:resilience": "npm run build && node --env-file-if-exists=.env.local --test --test-concurrency=1 tests/worker.test.ts tests/resilience.http.ts tests/fulfillment.http.ts tests/recovery.http.ts tests/bulk.http.ts",
     "check": "npm run lint && npm run typecheck && npm test"
   },
   "dependencies": {

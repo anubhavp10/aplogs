@@ -126,6 +126,7 @@ export async function workerFixture(t: TestContext) {
       },
       execArgv: [], stdio: ["ignore", "ignore", "inherit", "ipc"],
     });
+    return worker;
   }
 
   return { origin, db, url, startWorker, stopWorker, exitCode: () => worker?.exitCode };
