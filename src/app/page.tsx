@@ -4,6 +4,7 @@ import { DemoSession } from "./demo-session.tsx";
 import "./inbox.css";
 import "./event-detail.css";
 import "./bulk-recovery.css";
+import "./reports.css";
 
 export default async function Home() {
   const hasCookie = (await cookies()).has(cookieName);

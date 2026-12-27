@@ -42,6 +42,9 @@ export function EventControls({ sourceId }: { sourceId: string }) {
             <span>{queued} {queued === 1 ? "delivery" : "deliveries"} queued</span>
             <span>{sending ? `Sending… ${results.length}/${run.total}` : `${run.elapsed} ms`}</span>
           </div>
+          {run.total === 1 && accepted[0]?.receiptId && (
+            <a className="inbox-link" href={`#event/${accepted[0].receiptId}/lab`}>View delivery attempts and receiver results →</a>
+          )}
           {sending && <progress aria-label="Requests completed" value={results.length} max={run.total} />}
           {!sending && unresolved.length > 0 && (
             <div className="send-error">

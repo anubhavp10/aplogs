@@ -7,6 +7,7 @@ import {
 import { labels } from "./receiver-controls.tsx";
 
 import { BulkRecovery } from "./bulk-recovery.tsx";
+import { Reports } from "./reports.tsx";
 import { EventDetail } from "./event-detail.tsx";
 import { useLiveView } from "./use-live-view.ts";
 
@@ -115,7 +116,7 @@ function DeliveryRow({ item, now, available }: { item: Delivery; now: number; av
 
 const defaults = { receiver: "", state: "", q: "", page: 1 };
 
-export function Inbox({ reset, eventPath }: { reset: () => void; eventPath: string }) {
+export function Inbox({ reset, eventPath, reports }: { reset: () => void; eventPath: string; reports: string }) {
   const [filters, setFilters] = useState(defaults);
   const [input, setInput] = useState("");
   const [review, setReview] = useState<Destination["receiver"]>();
@@ -124,7 +125,7 @@ export function Inbox({ reset, eventPath }: { reset: () => void; eventPath: stri
   if (receiver) params.set("receiver", receiver);
   if (state) params.set("state", state);
   if (q) params.set("q", q);
-  const query = eventPath ? "" : `/api/demo/inbox?${params}`;
+  const query = eventPath || reports ? "" : `/api/demo/inbox?${params}`;
   const { data, now, failed, reload } = useLiveView(query, reset, inboxDelay);
   const updating = data?.query !== query;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -148,6 +149,7 @@ export function Inbox({ reset, eventPath }: { reset: () => void; eventPath: stri
     setFilters(defaults);
   }
 
+  if (reports) return <Reports key={reports} run={reports.split("/")[1]} reset={reset} />;
   if (eventPath) return <EventDetail key={eventPath} path={eventPath} reset={reset} />;
 
   const available = data?.worker === "ok" && !failed;

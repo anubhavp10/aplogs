@@ -9,12 +9,15 @@ interface Attempt extends Pick<Delivery, "outcome" | "status" | "error" | "durat
   number: number;
   startedAt: string;
   finishedAt: string | null;
+  fulfillmentAction: "created" | "reused" | null;
   preview: string | null;
 }
 
 interface Timeline extends Pick<Delivery, "id" | "receiver" | "state" | "nextAttemptAt" | "leaseExpiresAt"> {
   generation: number;
+  runId: string | null;
   version: string;
+  fulfillment: { id: string; createdAt: string } | null;
   attempts: Attempt[];
 }
 
@@ -27,6 +30,39 @@ export interface EventView extends Pick<Delivery, "receiptId" | "eventId" | "ord
   payload: string;
   redacted: boolean;
   destinations: Timeline[];
+}
+
+function FulfillmentProof({ event }: { event: EventView }) {
+  const route = event.destinations.find(d => d.receiver === "fulfillment");
+  if (!route?.fulfillment) return null;
+  const record = route.fulfillment;
+  const attempts = route.attempts.filter(a => a.fulfillmentAction).reverse();
+  return (
+    <div className="fulfillment-proof">
+      <div>
+        <h2>Fulfillment attempts</h2>
+        <ol>
+          {attempts.map(a => (
+            <li key={`${a.generation}/${a.number}`}>
+              <strong>{route.generation > 0 && `Run ${a.generation + 1} · `}Attempt {a.number}</strong>
+              <span className={a.outcome === "unknown" ? "uncertain" : ""}>
+                {a.error === "deadline_exceeded" ? "Timed out · Outcome unknown" : responseLabel({ ...a, state: route.state })}
+              </span>
+              <small>{a.fulfillmentAction === "created" ? "Created" : "Reused"} record <code>{record.id.slice(0, 8)}</code></small>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div>
+        <h2>1 fulfillment record</h2>
+        <strong>Verified demo fulfillment</strong>
+        <code>{record.id}</code>
+        <span>Created <Timestamp at={record.createdAt} /></span>
+        <p>Fulfillment uses the same delivery ID on every retry. An HTTP acknowledgment alone cannot prove an order shipped.</p>
+        <small>Delivery ID <code>{route.id}</code></small>
+      </div>
+    </div>
+  );
 }
 
 function eventDelay(view: EventView) {
@@ -54,7 +90,7 @@ function Recover({ route, event, reset, reload }: HistoryProps) {
   const [message, setMessage] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const name = labels[route.receiver];
-  const uncertain = route.attempts.some(a => a.outcome === "unknown");
+  const uncertain = !route.fulfillment && route.attempts.some(a => a.outcome === "unknown");
   const sibling = event.destinations.find(d => d.id !== route.id);
 
   async function confirm() {
@@ -70,8 +106,9 @@ function Recover({ route, event, reset, reload }: HistoryProps) {
         setMessage("This selection changed. Refresh and review the delivery again.");
         setConfirmed(true);
       } else if (response.status === 202) {
-        setMessage("Recovery accepted. Refresh to check progress.");
-        setConfirmed(true);
+        const { runId } = await response.json();
+        window.location.hash = `#reports/${runId}`;
+        return;
       } else {
         throw new Error();
       }
@@ -96,6 +133,7 @@ function Recover({ route, event, reset, reload }: HistoryProps) {
       <p>{event.orderId ? `Order ID ${event.orderId}` : "Order ID unavailable"} · Event <code>{event.eventId}</code></p>
       <p>Run {route.generation + 2} resends the original payload with the same delivery ID.
         {sibling && ` This retry skips ${labels[sibling.receiver]}.`}</p>
+      {route.fulfillment && <p>Fulfillment already saved this demo record. Retrying uses the same delivery ID.</p>}
       {uncertain && <p className="uncertain">A previous attempt has an unknown outcome. Check whether {name} already processed it to avoid duplicate work.</p>}
       {event.worker !== "ok" && <p>Delivery will wait for the worker to reconnect.</p>}
       <div className="event-row">
@@ -126,9 +164,11 @@ function History(props: HistoryProps) {
       {state === "failed" && <p>Automatic retries stopped · <a href={`#${receiver}`}>Check receiver</a></p>}
       {state === "failed" && <Recover key={route.version} {...props} />}
       {event.worker !== "ok" && nextAttemptAt && <p>Worker unavailable</p>}
+      {route.runId && <p><a href={`#reports/${route.runId}`}>View recovery report →</a></p>}
       <ol>
         {attempts.map((a, index) => (
-          <li key={`${a.generation}/${a.number}`} className={a.outcome ?? "sending"}>
+          <li key={`${a.generation}/${a.number}`} className={a.outcome ?? "sending"}
+            id={`attempt-${receiver}-${a.generation}-${a.number}`} tabIndex={-1}>
             <div className="event-row">
               <strong>{route.generation > 0 && `Run ${a.generation + 1} · `}Attempt {a.number}</strong>
               <b>{responseLabel({ ...a, state })}</b>
@@ -222,10 +262,19 @@ const Payload = memo(function Payload({ body, bytes, redacted }: { body: string;
 });
 
 export function EventDetail({ path, reset }: { path: string; reset: () => void }) {
-  const [id, from] = path.split("/");
+  const [id, from, generation, attempt, run] = path.split("/");
+  const anchor = attempt ? `attempt-${from}-${generation}-${attempt}` : "";
   const { data, failed, missing, now, reload } = useLiveView(`/api/demo/events/${encodeURIComponent(id)}`, reset, eventDelay);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, []);
+  const receipt = data?.receiptId;
+  useEffect(() => {
+    if (!receipt || !anchor) return;
+    const row = document.getElementById(anchor);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: "center" });
+  }, [receipt, anchor]);
+
   function showPayload() {
     const inspector = document.getElementById("payload");
     inspector?.focus({ preventScroll: true });
@@ -235,7 +284,8 @@ export function EventDetail({ path, reset }: { path: string; reset: () => void }
   return (
     <section className="inbox event-detail">
       <div className="event-row">
-        <a href={lab ? "#lab" : "#inbox"}>← Back to {lab ? "demo lab" : "inbox"}</a>
+        {run ? <a href={`#reports/${run}`}>← Back to recovery report</a> :
+          <a href={lab ? "#lab" : "#inbox"}>← Back to {lab ? "demo lab" : "inbox"}</a>}
         <button type="button" onClick={reload}>Refresh</button>
       </div>
       <h1 tabIndex={-1} ref={heading}>{data?.orderId ?? data?.eventId ?? "Event detail"}</h1>
@@ -244,7 +294,8 @@ export function EventDetail({ path, reset }: { path: string; reset: () => void }
         !data && <p role="status">Loading event…</p>}
       {data && (
         <>
-          <p className="receipt-line">{data.source} · Received <Timestamp at={data.receivedAt} />{data.orderId && <> · <code>{data.eventId}</code></>}</p>
+          <p className="receipt-line">{data.source} · Stored <Timestamp at={data.receivedAt} />{data.orderId && <> · <code>{data.eventId}</code></>}</p>
+          <FulfillmentProof event={data} />
           <div className="event-grid">
             <div>
               <div className="event-row">

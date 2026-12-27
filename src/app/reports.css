@@ -1,0 +1,94 @@
+.reports { margin-top: 1.45rem; overflow-wrap: anywhere; }
+.reports .title-row { flex-wrap: wrap; }
+.reports h1:focus { outline: none; }
+.report-actions { display: flex; align-items: center; justify-content: space-between; }
+.report-actions + .title-row { margin-block: 1rem 1.2rem; }
+.run-header, .report-filters {
+  display: flex;
+  align-items: center;
+  gap: .75rem 1.5rem;
+  flex-wrap: wrap;
+}
+
+.run-header {
+  border-top: 3px solid var(--sea);
+  padding-block: 1.2rem;
+  border-bottom: 1px solid var(--line);
+}
+.run-header h2 { margin-top: .9rem; font-size: 1rem; }
+.run-header p, .run-list p { font-size: .94rem; color: var(--muted); margin-top: .24rem; }
+.run-header > :first-child { flex: 1 1 18rem; }
+.run-progress { display: grid; gap: .4rem; flex: 1 1 18rem; }
+.run-progress progress {
+  height: .63rem;
+  width: 100%;
+  accent-color: var(--sea);
+}
+.run-header .run-progress :where(strong) { font-size: 1.42rem; letter-spacing: -.03em; }
+.run-progress span { color: var(--muted); font-size: .88rem; }
+.reports .report-note, .reports .run-risk { color: var(--muted); margin-top: .95rem; font-size: .92rem; }
+.reports .run-risk, .reports [role="alert"] {
+  background: #fff3d9;
+  color: #643e04;
+  margin-block: 1rem;
+  border-left: 3px solid #b47209;
+  padding: .75rem 1rem;
+}
+.report-filters { margin: 1.85rem 0 .9rem; gap: .7rem; }
+.report-filters h2 { margin-right: auto; }
+.report-filters input { width: 15rem; }
+.reports ul {
+  list-style: none;
+  padding: 0;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+}
+.reports li {
+  display: grid;
+  gap: 1rem;
+  padding: 1.1rem 1.25rem;
+  align-items: start;
+  font-size: .94rem;
+}
+.reports :where(li + li) { border-top: 1px solid var(--line); }
+.reports :where(li:hover) { background: #f7fafb; }
+.run-list li { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+.run-list a { font-size: 1.08rem; }
+.run-lines li { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.5fr); }
+.run-order, .run-outcome { display: grid; gap: .3rem; }
+.run-order code, .run-outcome :is(time, span) { font-size: .84rem; color: var(--muted); }
+.run-outcome strong { color: var(--waiting); }
+.run-outcome.acknowledged strong { color: var(--sea); }
+.run-outcome.failed strong { color: var(--attention); }
+.run-outcome.skipped strong { color: var(--muted); }
+.attempt-links { display: flex; flex-wrap: wrap; gap: .4rem .9rem; color: var(--muted); font-size: .89rem; }
+.attempt-links a { display: inline-block; padding-block: .15rem; }
+.attempt-links .prior-attempt { color: var(--muted); }
+.history li:focus { background: #e8f5f1; outline: 2px solid var(--sea); border-radius: .3rem; padding-top: .4rem; }
+@media (max-width: 48rem) {
+  .run-list li { grid-template-columns: minmax(0, 1fr); }
+  .run-lines li { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); }
+  .attempt-links { grid-column: 1 / -1; gap: .18rem 1rem; }
+  .attempt-links a { padding-block: .48rem; }
+}
+@media (max-width: 36rem) {
+  .app-bar nav { flex: 1 0 100%; justify-content: space-between; }
+  .app-bar nav a { padding-block: .55rem .68rem; }
+  .app-bar strong { padding-bottom: .1rem; }
+  .report-filters h2 { width: 100%; }
+  .report-filters :is(select, input) { flex: 1 1 10rem; font-size: 1rem; }
+  .reports li { padding: .95rem; gap: .7rem; }
+  .reports .title-row { gap: .75rem; }
+  .reports h1 { font-size: 1.8rem; }
+  .report-actions + .title-row { margin-block: .7rem .95rem; }
+  .run-header { padding-block: .8rem; gap: .6rem; }
+  .run-header h2 { margin-top: .55rem; }
+  .report-filters { margin-top: 1rem; gap: .5rem; }
+  .reports .report-note { margin-top: .65rem; }
+  .reports .run-lines li { grid-template-columns: minmax(0, 1fr); }
+  .run-lines .run-outcome { display: flex; flex-wrap: wrap; align-items: baseline; gap: .45rem; }
+  .attempt-links { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .run-lines .attempt-links a { padding-block: .52rem; }
+  .reports .pages button { padding-inline: .6rem; }
+}

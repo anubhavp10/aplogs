@@ -26,6 +26,8 @@
     "test:event": "npm run build && node --env-file-if-exists=.env.local --test tests/event.http.ts",
     "test:recovery": "npm run build && node --env-file-if-exists=.env.local --test tests/recovery.http.ts",
     "test:bulk": "npm run build && node --env-file-if-exists=.env.local --test tests/bulk.http.ts",
+    "test:reports": "npm run build && node --env-file-if-exists=.env.local --test tests/reports.http.ts",
+    "test:fulfillment": "npm run build && node --env-file-if-exists=.env.local --test tests/fulfillment.http.ts",
     "check": "npm run lint && npm run typecheck && npm test"
   },
   "dependencies": {

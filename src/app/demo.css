@@ -175,7 +175,7 @@ body {
   margin: 0;
 }
 
-.switches { flex: 1; justify-content: flex-end; }
+.switches { flex-wrap: wrap; flex: 1 1 auto; justify-content: flex-end; }
 .switches [role="radiogroup"] {
   border-radius: .5rem;
   padding: .2rem;
@@ -214,11 +214,12 @@ body {
 .switches input[value="slow"]:checked + span { background: #855600; }
 .switches input:disabled { cursor: wait; }
 
-@media (max-width: 38rem) {
+@media (max-width: 46rem) {
   .demo .receiver { align-items: stretch; flex-direction: column; }
   .demo .receiver > div:first-child { display: flex; justify-content: space-between; gap: .5rem; }
-  .switches [role="radiogroup"] { flex: 1; }
+  .switches [role="radiogroup"] { flex: 1 1 15rem; flex-wrap: wrap; }
   .switches label { flex: 1; text-align: center; }
+  #fulfillment .switches label:last-child { flex-basis: 100%; }
   .switches span, .demo .switches button:first-of-type { padding-inline: .45rem; }
 }
 

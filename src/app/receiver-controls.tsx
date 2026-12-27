@@ -1,7 +1,10 @@
 import { useState } from "react";
 
 export const labels = { fulfillment: "Fulfillment", audit_log: "Audit Log" };
-const modes = ["healthy", "failing", "slow"] as const;
+const modes = ["healthy", "failing", "slow", "process_then_timeout"] as const;
+export const modeLabels = {
+  healthy: "Healthy", failing: "Failing", slow: "Slow", process_then_timeout: "Process then time out",
+};
 export type Receiver = keyof typeof labels;
 export type Mode = typeof modes[number];
 
@@ -16,6 +19,7 @@ export function ReceiverControls({ receiver, initial, reset }: Props) {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const name = labels[receiver];
+  const available = modes.filter(m => receiver === "fulfillment" || m !== "process_then_timeout");
 
   async function request(next?: Mode) {
     setPending(true);
@@ -30,11 +34,11 @@ export function ReceiverControls({ receiver, initial, reset }: Props) {
       });
       if (response.status === 401) return reset();
       const data = await response.json();
-      if (data.receiver !== receiver || !modes.includes(data.mode) || (next && data.mode !== next)) {
+      if (data.receiver !== receiver || !available.includes(data.mode) || (next && data.mode !== next)) {
         throw new Error();
       }
       setMode(data.mode);
-      setMessage(next ? "" : `HTTP ${response.status} · ${Math.round(performance.now() - start)} ms`);
+      setMessage(next ? "" : data.probe ? "Probe only · Send an event to fulfill" : `HTTP ${response.status} · ${Math.round(performance.now() - start)} ms`);
     } catch {
       setMessage(next ? "Save failed. Reload to check the mode." : "Test failed. Try again.");
     } finally {
@@ -50,11 +54,11 @@ export function ReceiverControls({ receiver, initial, reset }: Props) {
       </div>
       <div className="switches">
         <div role="radiogroup" aria-label={`${name} mode`}>
-          {modes.map((option) => (
+          {available.map((option) => (
             <label key={option}>
               <input type="radio" name={receiver} value={option} checked={mode === option}
                 disabled={pending} onChange={() => request(option)} />
-              <span>{option === "healthy" ? "Healthy" : option === "failing" ? "Failing" : "Slow"}</span>
+              <span>{modeLabels[option]}</span>
             </label>
           ))}
         </div>

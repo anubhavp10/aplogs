@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Delivery, responseLabel } from "./inbox-data.ts";
-import { labels, type Mode, type Receiver } from "./receiver-controls.tsx";
+import { labels, modeLabels, type Mode, type Receiver } from "./receiver-controls.tsx";
 
 interface Failure extends Pick<Delivery, "id" | "orderId" | "eventId" | "status" | "error" | "outcome"> {
   uncertain: boolean;
@@ -99,7 +99,7 @@ function Selection({ preview, close, reset, refresh, available }: Omit<Props, "r
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [outdated, setOutdated] = useState(false);
-  const [result, setResult] = useState<{ queued: number; skippedIds: string[] }>();
+  const [result, setResult] = useState<{ runId: string; queued: number; skippedIds: string[] }>();
   const submitting = useRef(false);
   const [verified, setVerified] = useState(false);
   const panel = useRef<HTMLHeadingElement>(null);
@@ -152,7 +152,7 @@ function Selection({ preview, close, reset, refresh, available }: Omit<Props, "r
             </ul>
           </>
         )}
-        <p>Follow each attempt in delivery history.</p>
+        <p><a href={`#reports/${result.runId}`} onClick={close}>View recovery report →</a></p>
         <div className="bulk-actions"><button className="primary" type="button" onClick={close}>Back to inbox</button></div>
       </div>
     );
@@ -171,7 +171,7 @@ function Selection({ preview, close, reset, refresh, available }: Omit<Props, "r
           {missing > 0 && ` · ${count(missing)} without an order ID`}
         </p>
         {preview.mode !== "healthy" && (
-          <p className="risk">{name} was set to {preview.mode === "failing" ? "Failing" : "Slow"} at preview. Check the receiver before retrying.</p>
+          <p className="risk">{name} was set to {modeLabels[preview.mode]} at preview. Check the receiver before retrying.</p>
         )}
         {unknown > 0 && (
           <p className="risk">{count(unknown)} with an unknown outcome. Check for prior processing to avoid duplicate work.</p>

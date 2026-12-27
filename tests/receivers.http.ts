@@ -105,9 +105,10 @@ test("receiver simulator over HTTP and PostgreSQL", { timeout: 60000 }, async (t
   await t.test("reject unsafe controls, oversized requests and expired sessions", async () => {
     const target = url("fulfillment");
     const patch = { method: "PATCH", headers };
-    for (const query of ["", "?mode=broken", "?mode=slow&mode=healthy", "?mode=process_then_timeout"]) {
+    for (const query of ["", "?mode=broken", "?mode=slow&mode=healthy"]) {
       assert.equal((await fetch(target + query, patch)).status, 400);
     }
+    assert.equal((await fetch(`${url("audit_log")}?mode=process_then_timeout`, patch)).status, 400);
     assert.equal((await fetch(`${url("other")}?mode=healthy`, patch)).status, 404);
     assert.equal((await fetch(`${target}?mode=failing`, { ...patch, headers: demo })).status, 401);
     assert.equal((await fetch(`${target}?mode=failing`, {

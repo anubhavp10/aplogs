@@ -24,15 +24,26 @@ export async function GET(request: NextRequest, context: RouteContext<"/api/demo
                SELECT json_agg(json_build_object(
                  'id', d.id, 'version', d.version::text,
                  'receiver', dest.receiver, 'state', d.state, 'generation', d.generation,
+                 'runId', (
+                   SELECT i.run_id FROM recovery_items i WHERE (i.session_id, i.delivery_id, i.generation) =
+                       (d.session_id, d.id, d.generation)
+                 ),
                  'nextAttemptAt', d.next_attempt_at, 'leaseExpiresAt', d.lease_expires_at,
+                 'fulfillment', (
+                   SELECT json_build_object('id', f.id, 'createdAt', f.created_at)
+                   FROM demo_fulfillments f WHERE (f.session_id, f.delivery_id) = (d.session_id, d.id)
+                 ),
                  'attempts', COALESCE((
                    SELECT json_agg(json_build_object(
                      'generation', a.generation, 'number', a.attempt_number, 'startedAt', a.started_at,
                      'finishedAt', a.finished_at, 'outcome', a.outcome, 'status', a.http_status,
-                     'durationMs', a.duration_ms, 'error', a.error_code,
+                     'fulfillmentAction', r.action, 'durationMs', a.duration_ms, 'error', a.error_code,
                      'preview', a.response_preview, 'nextAttemptAt', a.next_attempt_at
                    ) ORDER BY a.generation DESC, a.attempt_number DESC)
-                   FROM attempts a WHERE (a.session_id, a.delivery_id) = (d.session_id, d.id)
+                   FROM attempts a
+                   LEFT JOIN demo_fulfillment_receipts r
+                     USING (session_id, delivery_id, generation, attempt_number)
+                   WHERE (a.session_id, a.delivery_id) = (d.session_id, d.id)
                  ), '[]')
                ) ORDER BY dest.receiver DESC)
                FROM deliveries d
