@@ -33,6 +33,7 @@
     "check": "npm run lint && npm run typecheck && npm test"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "^6.0.0",
     "next": "16.5.3",
     "pg": "^8.23.1",
     "react": "^19.2.0",

@@ -1,3 +1,4 @@
+import { Icon } from "./icons.tsx";
 import { useState } from "react";
 import { requestExample, type Sample, type Submission, samples, sendSamples } from "./demo-ingress.ts";
 
@@ -7,7 +8,7 @@ interface Run {
   elapsed?: number;
 }
 
-export function EventControls({ sourceId }: { sourceId: string }) {
+export function EventControls({ sourceId, onSent }: { sourceId: string; onSent?: () => void }) {
   const [run, setRun] = useState<Run>();
   const results = run?.results ?? [];
   const accepted = results.filter(r => r.receiptId);
@@ -26,17 +27,24 @@ export function EventControls({ sourceId }: { sourceId: string }) {
       setRun({ total, results: [...completed] });
     });
     setRun({ total, results: completed, elapsed: Math.round(performance.now() - start) });
+    onSent?.();
   }
 
   return (
     <div className="send-events">
-      <h2>Send test events</h2>
-      <p>Each event sends a separate <code>payment.succeeded</code> request with its own order ID.</p>
+      {!onSent && <h2>Send test events</h2>}
+      {!onSent && <p>Each event sends a separate <code>payment.succeeded</code> request with its own order ID.</p>}
       <div className="send-actions">
-        <button type="button" aria-disabled={sending} onClick={() => send(samples(1))}>Send 1 event</button>
+        <button type="button" aria-disabled={sending} onClick={() => send(samples(1))}><Icon name="plane" />Send 1 event</button>
         <button type="button" aria-disabled={sending} onClick={() => send(samples(100))}>Send 100 events</button>
       </div>
-      {run && (
+      {onSent && (
+        <p role="status">
+          {sending ? `Sending ${results.length} of ${run.total}…` :
+            run && unresolved.length ? "Some deliveries are unconfirmed. Check the inbox before sending again." : ""}
+        </p>
+      )}
+      {run && !onSent && (
         <div className="receipt">
           <div className="run-summary" role="status">
             <strong>{accepted.length} of {run.total} accepted</strong>

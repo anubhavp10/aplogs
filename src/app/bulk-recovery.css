@@ -8,7 +8,7 @@
 
 .inbox button.primary:enabled {
   color: white;
-  background: var(--sea);
+  background: var(--blue);
   border-color: var(--sea);
 }
 .inbox button.primary:enabled:hover { background: #064c43; }
@@ -47,7 +47,7 @@ body:has(.bulk[open]) { overflow: hidden; }
   font-size: .94rem;
 }
 .bulk .bulk-all {
-  background: #edf3f5;
+  background: var(--soft);
   justify-content: space-between;
   flex-wrap: wrap;
   padding-block: .55rem;
@@ -68,7 +68,7 @@ body:has(.bulk[open]) { overflow: hidden; }
 .bulk li + li { border-top: 1px solid var(--line); }
 .bulk .bulk-skipped li { padding-block: .45rem; }
 .bulk-line:has(input), .bulk label { cursor: pointer; }
-.bulk li:has(input:enabled):hover { background: #f1f8f7; }
+.bulk li:has(input:enabled):hover { background: var(--highlight); }
 .bulk input[type="checkbox"] {
   width: 1.15rem;
   height: 1.15rem;
@@ -91,7 +91,7 @@ body:has(.bulk[open]) { overflow: hidden; }
   margin: 0;
   display: block;
   border-top: 1px solid var(--line);
-  background: #f7fafb;
+  background: var(--soft);
 }
 .bulk .scope-check { display: flex; align-items: flex-start; gap: .65rem; font-size: .94rem; margin-bottom: .85rem; }
 .bulk .scope-check input { margin-top: .14rem; }

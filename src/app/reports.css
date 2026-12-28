@@ -28,8 +28,8 @@
 .run-progress span { color: var(--muted); font-size: .88rem; }
 .reports .report-note, .reports .run-risk { color: var(--muted); margin-top: .95rem; font-size: .92rem; }
 .reports .run-risk, .reports [role="alert"] {
-  background: #fff3d9;
-  color: #643e04;
+  background: var(--notice);
+  color: var(--warning-ink);
   margin-block: 1rem;
   border-left: 3px solid #b47209;
   padding: .75rem 1rem;
@@ -40,7 +40,7 @@
 .reports ul {
   list-style: none;
   padding: 0;
-  background: white;
+  background: var(--field);
   border: 1px solid var(--line);
   border-radius: .6rem;
 }
@@ -52,7 +52,7 @@
   font-size: .94rem;
 }
 .reports :where(li + li) { border-top: 1px solid var(--line); }
-.reports :where(li:hover) { background: #f7fafb; }
+.reports :where(li:hover) { background: var(--soft); }
 .run-list li { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 .run-list a { font-size: 1.08rem; }
 .run-lines li { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1.5fr); }
@@ -65,7 +65,7 @@
 .attempt-links { display: flex; flex-wrap: wrap; gap: .4rem .9rem; color: var(--muted); font-size: .89rem; }
 .attempt-links a { display: inline-block; padding-block: .15rem; }
 .attempt-links .prior-attempt { color: var(--muted); }
-.history li:focus { background: #e8f5f1; outline: 2px solid var(--sea); border-radius: .3rem; padding-top: .4rem; }
+.history li:focus { background: var(--highlight); outline: 2px solid var(--sea); border-radius: .3rem; padding-top: .4rem; }
 @media (max-width: 48rem) {
   .run-list li { grid-template-columns: minmax(0, 1fr); }
   .run-lines li { grid-template-columns: minmax(0, 1fr) minmax(0, .8fr); }

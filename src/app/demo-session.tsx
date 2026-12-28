@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { EventControls, RequestExample } from "./demo-lab.tsx";
+import { Icon, Wordmark } from "./icons.tsx";
+import { Appearance, Guide, ServiceStatus, Welcome } from "./welcome.tsx";
 import { Inbox } from "./inbox.tsx";
 import { type Mode, type Receiver, ReceiverControls } from "./receiver-controls.tsx";
 
@@ -145,34 +147,32 @@ export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
   return (
     <>
       <header className="app-bar">
-        <strong><svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28" fill="none">
-          <path d="M5 14h3c6 0 5-8 11-8h4M8 14c6 0 5 8 11 8h4" stroke="currentColor" strokeWidth="3" />
-          <circle cx="5" cy="14" r="4" fill="currentColor" />
-          <circle cx="23" cy="6" r="4" fill="currentColor" />
-          <circle cx="23" cy="22" r="4" fill="currentColor" />
-        </svg>Aplogs</strong>
-        {demo ? (
+        <Wordmark />
+        {demo && (
           <nav aria-label="Workspace">
-            <a href="#inbox" aria-current={viewingReports || lab || eventPath.endsWith("/lab") ? undefined : "page"}>Inbox</a>
-            <a href="#reports" aria-current={viewingReports ? "page" : undefined}>Reports</a>
-            <a href="#lab" aria-current={lab || eventPath.endsWith("/lab") ? "page" : undefined}>Demo lab</a>
+            <a href="#inbox" aria-current={viewingReports || lab || eventPath.endsWith("/lab") ? undefined : "page"}><Icon name="inbox" />Inbox</a>
+            <a href="#reports" aria-current={viewingReports ? "page" : undefined}><Icon name="reports" />Reports</a>
+            <a href="#lab" aria-current={lab || eventPath.endsWith("/lab") ? "page" : undefined}><Icon name="lab" />Demo lab</a>
           </nav>
-        ) : <span>Webhook delivery and recovery</span>}
-        {demo && <span className="source-name">{demo.source.name}</span>}
+        )}
+        <div className="utilities">
+          <Guide />
+          <Appearance />
+        </div>
       </header>
-      {demo && !lab && <Inbox key={demo.source.id} reset={reset} eventPath={eventPath} reports={reports} />}
-      <div className="demo" hidden={!!demo && !lab}>
+      {demo && !lab && <Inbox sourceId={demo.source.id} key={`inbox-${demo.source.id}`} reset={reset} eventPath={eventPath} reports={reports} />}
+      <div className="demo" key={demo?.source.id} hidden={!demo || !lab}>
         <section aria-busy={busy}>
-          {demo ? (
+          {demo && (
             <>
               <div className="lab-heading">
                 <h1 tabIndex={-1}>Demo lab</h1>
                 <span>{demo.source.name} · Expires {new Date(demo.expiresAt).toLocaleString()}</span>
               </div>
-              <EventControls key={demo.source.id} sourceId={demo.source.id} />
+              <EventControls sourceId={demo.source.id} />
               <a className="inbox-link" href="#inbox">View deliveries in inbox</a>
               <h2>Receiver simulator</h2>
-              <p>Set Fulfillment to <strong>Process then time out</strong> and send 1 event. It saves a demo record before the first request times out. The retry returns that same record. Test only probes the receiver.</p>
+              <p>Set Fulfillment to <strong>Process then time out</strong> and send one event. The first attempt saves a record, then times out. The retry reuses it. Use Test to probe a receiver without sending an event.</p>
               {demo.receivers.map((receiver) => (
                 <ReceiverControls key={receiver} receiver={receiver} initial={demo.receiverModes[receiver]} reset={reset} />
               ))}
@@ -203,19 +203,13 @@ export function DemoSession({ hasCookie }: { hasCookie: boolean }) {
                 </>
               )}
               <p role="status">{message}</p>
-              <RequestExample key={demo.source.id} url={`${window.location.origin}/api/ingress/${demo.source.id}`} />
-            </>
-          ) : (
-            <>
-              <h1>Incident inbox</h1>
-              <p>Send one webhook or a burst of 100 to Fulfillment and Audit Log. Switch either receiver to Slow or Failing to see how it responds.</p>
-              <p>Your private demo lasts 24 hours. Tabs in this browser profile share the same session.</p>
-              <button type="button" onClick={start} disabled={busy}>{busy ? "Opening demo…" : "Open demo"}</button>
+              <RequestExample url={`${window.location.origin}/api/ingress/${demo.source.id}`} />
             </>
           )}
-          {!demo && <p role="status">{message}</p>}
         </section>
       </div>
+      {!demo && <Welcome busy={busy} message={message} start={start} />}
+      <footer><ServiceStatus /></footer>
     </>
   );
 }

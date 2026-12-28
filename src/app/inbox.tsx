@@ -1,7 +1,9 @@
 "use client";
 
-import { PageJump } from "./page-jump.tsx";
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "./icons.tsx";
+import { EventControls } from "./demo-lab.tsx";
+import { PageJump } from "./page-jump.tsx";
 import {
   type Delivery, type Destination, interval, nextAction, pageSize, responseLabel, retryTime, type Snapshot, states,
 } from "./inbox-data.ts";
@@ -42,9 +44,9 @@ function ReceiverLine({ dest, now, available, select, review }: ReceiverLineProp
     : dest.total ? `${dest.acknowledged} acknowledged` : "No deliveries";
   return (
     <div className={`destination ${tone}`}>
-      <span className="signal" aria-hidden="true">{dest.failed ? "!" : dest.retrying ? "↻" : busy ? "…" : dest.total ? "✓" : "·"}</span>
+      <span className="signal" aria-hidden="true">{dest.failed ? "!" : dest.retrying ? "↻" : busy ? "…" : dest.total ? "✓" : <Icon name="signal" size={15} />}</span>
       <div>
-        <h3>{name}</h3>
+        <h3><Icon name={dest.receiver === "fulfillment" ? "box" : "log"} />{name}</h3>
         <span>{impact(dest) ?? (dest.total ? `${dest.acknowledged} of ${dest.total} acknowledged` : "Waiting for an event")}</span>
       </div>
       <div>
@@ -117,7 +119,7 @@ function DeliveryRow({ item, now, available }: { item: Delivery; now: number; av
 
 const defaults = { receiver: "", state: "", q: "", page: 1 };
 
-export function Inbox({ reset, eventPath, reports }: { reset: () => void; eventPath: string; reports: string }) {
+export function Inbox({ sourceId, reset, eventPath, reports }: { sourceId: string; reset: () => void; eventPath: string; reports: string }) {
   const [filters, setFilters] = useState(defaults);
   const [input, setInput] = useState("");
   const [review, setReview] = useState<Destination["receiver"]>();
@@ -192,7 +194,7 @@ export function Inbox({ reset, eventPath, reports }: { reset: () => void; eventP
             <strong>{failed ? "Status unavailable" : data ? health : "Checking worker…"}</strong>
             {heartbeat && <span>Last check-in {interval(now - Date.parse(heartbeat))} ago</span>}
           </div>
-          <button type="button" onClick={reload} aria-disabled={retrying}>{retrying ? "Refreshing…" : "Refresh"}</button>
+          <button type="button" onClick={reload} aria-disabled={retrying}><Icon name="refresh" size={16} />{retrying ? "Refreshing…" : "Refresh"}</button>
         </div>
       </div>
       {review && <BulkRecovery receiver={review} available={available} reset={reset} close={() => {
@@ -222,10 +224,11 @@ export function Inbox({ reset, eventPath, reports }: { reset: () => void; eventP
             ))}
           </div>
           {empty ? (
-            <div className="no-events">
+            <div className="no-events first-send">
+              <div className="empty-graphic" aria-hidden="true" />
               <h2>No deliveries yet</h2>
-              <p>Send a test event to see how each receiver responds.</p>
-              <a href="#lab">Open demo lab</a>
+              <p>Send one event to both receivers, or simulate an outage in the <a href="#lab">demo lab</a>.</p>
+              <EventControls sourceId={sourceId} onSent={reload} />
             </div>
           ) : (
             <>
